@@ -1,7 +1,7 @@
 import os
 from contextlib import closing
 
-from flask import Flask, abort, g, jsonify, request
+from flask import Flask, abort, g, jsonify, render_template, request
 
 import db
 
@@ -40,6 +40,10 @@ def create_app(db_path=None):
     @app.errorhandler(404)
     def json_error(err):
         return jsonify(error=err.description), err.code
+
+    @app.get("/")
+    def board():
+        return render_template("index.html")
 
     # ---- sprints -------------------------------------------------------
 
