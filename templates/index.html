@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprint Tracker</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <h1>Sprint Tracker</h1>
+  <nav><a href="/" aria-current="page">Board</a><a href="/reports">Reports</a></nav>
+</header>
+
+<main>
+  <section class="sprint-bar">
+    <label>Sprint
+      <select id="sprint-select"></select>
+    </label>
+    <div class="sprint-meta">
+      <span id="sprint-dates"></span>
+      <span id="sprint-goal" class="muted"></span>
+    </div>
+    <details class="new-sprint">
+      <summary>New sprint</summary>
+      <form id="sprint-form" class="inline-form">
+        <input name="name" placeholder="Sprint name" required>
+        <input name="goal" placeholder="Goal (optional)">
+        <input name="start_date" type="date" required>
+        <input name="end_date" type="date" required>
+        <button type="submit">Create</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="progress-row">
+    <div class="progress-label"><strong id="progress-text">0 / 0 pts</strong> <span class="muted" id="progress-pct"></span></div>
+    <div class="progress"><div id="progress-fill"></div></div>
+  </section>
+
+  <form id="task-form" class="inline-form task-form">
+    <input name="title" placeholder="New task title" required>
+    <input name="points" type="number" min="0" value="3" aria-label="Story points" title="Story points">
+    <input name="assignee" placeholder="Assignee">
+    <button type="submit">Add task</button>
+  </form>
+
+  <section class="board" id="board">
+    <div class="column" data-status="todo"><h2>To do <span class="count"></span></h2><div class="cards"></div></div>
+    <div class="column" data-status="doing"><h2>Doing <span class="count"></span></h2><div class="cards"></div></div>
+    <div class="column" data-status="done"><h2>Done <span class="count"></span></h2><div class="cards"></div></div>
+  </section>
+
+  <p id="error" class="error" role="alert" hidden></p>
+</main>
+
+<script>
+const STATUSES = ["todo", "doing", "done"];
+const $ = (sel) => document.querySelector(sel);
+let currentSprint = null;
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!res.ok) {
+    const msg = (await res.json().catch(() => ({}))).error || res.statusText;
+    showError(msg);
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function showError(msg) {
+  const el = $("#error");
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => (el.hidden = true), 4000);
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function loadSprints(selectId) {
+  const sprints = await api("/api/sprints");
+  const select = $("#sprint-select");
+  select.innerHTML = sprints.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
+  if (!sprints.length) { renderBoard(null); return; }
+  const remembered = localStorageGet("sprint");
+  const pick = selectId || (sprints.some((s) => String(s.id) === remembered) ? remembered : sprints[sprints.length - 1].id);
+  select.value = pick;
+  await loadSprint(pick);
+}
+
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+async function loadSprint(id) {
+  currentSprint = await api(`/api/sprints/${id}`);
+  localStorageSet("sprint", String(id));
+  renderBoard(currentSprint);
+  document.dispatchEvent(new CustomEvent("sprint:changed", { detail: currentSprint }));
+}
+
+function renderBoard(sprint) {
+  $("#sprint-dates").textContent = sprint ? `${sprint.start_date} → ${sprint.end_date}` : "No sprints yet — create one.";
+  $("#sprint-goal").textContent = sprint?.goal || "";
+  const committed = sprint?.committed || 0, done = sprint?.done || 0;
+  const pct = committed ? Math.round((done / committed) * 100) : 0;
+  $("#progress-text").textContent = `${done} / ${committed} pts done`;
+  $("#progress-pct").textContent = `(${pct}%)`;
+  $("#progress-fill").style.width = `${pct}%`;
+
+  for (const status of STATUSES) {
+    const col = document.querySelector(`.column[data-status="${status}"]`);
+    const tasks = (sprint?.tasks || []).filter((t) => t.status === status);
+    col.querySelector(".count").textContent = `${tasks.length} · ${tasks.reduce((a, t) => a + t.points, 0)} pts`;
+    col.querySelector(".cards").innerHTML = tasks.map(cardHtml).join("") || `<p class="empty">Nothing here</p>`;
+  }
+}
+
+function cardHtml(t) {
+  const i = STATUSES.indexOf(t.status);
+  return `<article class="card" draggable="true" data-id="${t.id}">
+    <div class="card-title">${escapeHtml(t.title)}</div>
+    <div class="card-meta">
+      <span class="pts" title="Story points">${t.points}</span>
+      <span class="assignee">${escapeHtml(t.assignee || "unassigned")}</span>
+    </div>
+    <div class="card-actions">
+      <button data-move="${STATUSES[i - 1] || ""}" ${i === 0 ? "disabled" : ""} aria-label="Move left">←</button>
+      <button data-move="${STATUSES[i + 1] || ""}" ${i === 2 ? "disabled" : ""} aria-label="Move right">→</button>
+      <button data-delete aria-label="Delete task" class="danger">✕</button>
+    </div>
+  </article>`;
+}
+
+async function moveTask(id, status) {
+  await api(`/api/tasks/${id}/move`, { method: "POST", body: { status } });
+  await loadSprint(currentSprint.id);
+}
+
+$("#board").addEventListener("click", async (e) => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  if (e.target.dataset.move) await moveTask(card.dataset.id, e.target.dataset.move);
+  if ("delete" in e.target.dataset && confirm("Delete this task?")) {
+    await api(`/api/tasks/${card.dataset.id}`, { method: "DELETE" });
+    await loadSprint(currentSprint.id);
+  }
+});
+
+$("#board").addEventListener("dragstart", (e) => {
+  const card = e.target.closest(".card");
+  if (card) e.dataTransfer.setData("text/plain", card.dataset.id);
+});
+document.querySelectorAll(".column").forEach((col) => {
+  col.addEventListener("dragover", (e) => { e.preventDefault(); col.classList.add("drop"); });
+  col.addEventListener("dragleave", () => col.classList.remove("drop"));
+  col.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    col.classList.remove("drop");
+    const id = e.dataTransfer.getData("text/plain");
+    if (id) await moveTask(id, col.dataset.status);
+  });
+});
+
+$("#sprint-select").addEventListener("change", (e) => loadSprint(e.target.value));
+
+$("#sprint-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const sprint = await api("/api/sprints", { method: "POST", body: data });
+  e.target.reset();
+  e.target.closest("details").open = false;
+  await loadSprints(sprint.id);
+});
+
+$("#task-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentSprint) return showError("Create a sprint first.");
+  const data = Object.fromEntries(new FormData(e.target));
+  data.points = Number(data.points);
+  await api(`/api/sprints/${currentSprint.id}/tasks`, { method: "POST", body: data });
+  e.target.title.value = "";
+  await loadSprint(currentSprint.id);
+});
+
+loadSprints();
+</script>
+</body>
+</html>
