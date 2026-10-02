@@ -10,6 +10,9 @@
   --done: #1f9d6b;
   --danger: #c43d3d;
   --radius: 10px;
+  --series-1: #2a78d6;
+  --reference: #8a8f99;
+  --grid: #e6e8ec;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +27,9 @@
     --accent-soft: #24334f;
     --done: #3fbf8a;
     --danger: #e06b6b;
+    --series-1: #3987e5;
+    --reference: #7d8594;
+    --grid: #2b3240;
   }
 }
 
@@ -133,6 +139,14 @@ button:disabled { opacity: 0.35; cursor: default; }
   margin-top: 20px;
 }
 .panel h2 { font-size: 16px; margin: 0 0 4px; }
+.small { font-size: 13px; margin: 0 0 12px; }
+.chart-wrap { position: relative; height: 300px; }
+.data-table { margin-top: 10px; font-size: 13px; }
+.data-table summary { cursor: pointer; color: var(--accent); }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
   main { padding: 16px; }

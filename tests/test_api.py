@@ -54,6 +54,23 @@ class ApiTest(unittest.TestCase):
             "name": "Bad", "start_date": "2026-09-10", "end_date": "2026-09-01"})
         self.assertEqual(r.status_code, 400)
 
+    def test_burndown_from_history(self):
+        import db
+        import queries
+        conn = db.connect(self.db_path)
+        a = db.add_task(conn, self.sprint_id, "a", 5, at="2026-09-01 09:00:00")
+        db.add_task(conn, self.sprint_id, "b", 3, at="2026-09-01 09:00:00")
+        db.add_task(conn, self.sprint_id, "scope creep", 2, at="2026-09-03 12:00:00")
+        db.move_task(conn, a, "done", at="2026-09-02 15:00:00")
+        conn.commit()
+        sprint = {"id": self.sprint_id, "start_date": "2026-09-01", "end_date": "2026-09-14"}
+        data = queries.burndown(conn, sprint, today="2026-09-04")
+        conn.close()
+        self.assertEqual(len(data["labels"]), 14)
+        self.assertEqual(data["remaining"][:4], [8, 3, 5, 5])
+        self.assertIsNone(data["remaining"][4])
+        self.assertEqual((data["ideal"][0], data["ideal"][-1]), (8, 0))
+
     def test_delete_sprint_cascades(self):
         task = self.add_task()
         self.assertEqual(self.client.delete(f"/api/sprints/{self.sprint_id}").status_code, 204)

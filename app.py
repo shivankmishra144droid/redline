@@ -4,6 +4,7 @@ from contextlib import closing
 from flask import Flask, abort, g, jsonify, render_template, request
 
 import db
+import queries
 
 
 def create_app(db_path=None):
@@ -84,6 +85,10 @@ def create_app(db_path=None):
         sprint["committed"] = sum(t["points"] for t in tasks)
         sprint["done"] = sum(t["points"] for t in tasks if t["status"] == "done")
         return jsonify(sprint)
+
+    @app.get("/api/sprints/<int:sprint_id>/burndown")
+    def sprint_burndown(sprint_id):
+        return jsonify(queries.burndown(get_db(), sprint_or_404(sprint_id)))
 
     @app.delete("/api/sprints/<int:sprint_id>")
     def delete_sprint(sprint_id):
