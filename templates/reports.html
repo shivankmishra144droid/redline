@@ -1,33 +1,35 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprint Reports</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-<header class="topbar">
-  <h1>Sprint Tracker</h1>
-  <nav><a href="/">Board</a><a href="/reports" aria-current="page">Reports</a></nav>
-</header>
+{% extends "base.html" %}
+{% set active = "reports" %}
+{% block title %}Reports · Sprint Tracker{% endblock %}
 
-<main>
-  <p class="muted">Each report is a single SQL query run live against SQLite. Expand "SQL" to see exactly what ran.</p>
+{% block main %}
+<section class="page-head">
+  <div class="eyebrow">{{ reports | length }} queries, run live against SQLite</div>
+  <h1>Reports</h1>
+  <p class="lede">Each report below is a single SQL query. Open “SQL” under any table to see exactly what ran.</p>
+</section>
 
-  {% for r in reports %}
-  <section class="panel report" id="{{ r.key }}">
+{% for r in reports %}
+<section class="report" id="{{ r.key }}">
+  <div>
+    <div class="report-index">{{ "%02d" | format(loop.index) }}</div>
     <h2>{{ r.title }}</h2>
-    <p class="muted small">{{ r.description }}</p>
+    <p class="report-desc">{{ r.description }}</p>
+  </div>
 
+  <div class="report-body">
     {% if r.key == "velocity" and r.rows %}
-    <div class="chart-wrap"><canvas id="velocity-chart" role="img" aria-label="Velocity per sprint bar chart"></canvas></div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="block"></i>Finished sprint</span>
+      <span><i class="block light"></i>In progress</span>
+    </div>
+    <div class="chart-wrap"><canvas id="velocity-chart" role="img" aria-label="Points completed per sprint"></canvas></div>
     {% endif %}
 
     {% if r.rows %}
     <div class="table-scroll">
       <table>
-        <thead><tr>{% for c in r.columns %}<th class="{{ 'num' if r.rows[0][c] is number }}">{{ c }}</th>{% endfor %}</tr></thead>
+        <thead><tr>{% for c in r.columns %}<th class="{{ 'num' if r.rows[0][c] is number }}">{{ c | replace('_', ' ') | capitalize }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for row in r.rows %}
           <tr>{% for c in r.columns %}<td class="{{ 'num' if row[c] is number }}">{{ row[c] if row[c] is not none else "—" }}</td>{% endfor %}</tr>
@@ -36,56 +38,62 @@
       </table>
     </div>
     {% else %}
-    <p class="empty">No rows.</p>
+    <p class="empty">No rows. Nothing matches right now.</p>
     {% endif %}
 
     <details class="sql">
       <summary>SQL</summary>
       <pre><code>{{ r.sql }}</code></pre>
     </details>
-  </section>
-  {% endfor %}
-</main>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="{{ url_for('static', filename='charts.js') }}"></script>
+{% block scripts %}
 <script>
 const velocity = {{ (reports | selectattr("key", "equalto", "velocity") | first).rows | tojson }};
 const canvas = document.getElementById("velocity-chart");
 if (canvas && velocity.length) {
-  const css = chartTheme();
-  new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: velocity.map((r) => r.sprint),
-      datasets: [{
-        label: "Points completed",
-        data: velocity.map((r) => r.completed),
-        backgroundColor: css.series1,
-        borderRadius: { topLeft: 4, topRight: 4 },
-        borderSkipped: "bottom",
-        maxBarThickness: 56,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          ...baseTooltip(css),
-          callbacks: {
-            label: (ctx) => {
-              const r = velocity[ctx.dataIndex];
-              return ` ${r.completed} of ${r.committed} pts completed`;
+  document.fonts.ready.then(() => {
+    const css = chartTheme();
+    const today = new Date().toISOString().slice(0, 10);
+    // A sprint that hasn't ended yet isn't a velocity data point: show it lighter and say so.
+    const inProgress = velocity.map((r) => r.end_date >= today);
+    const shortName = (name) => name.split(" · ")[0];
+    new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: velocity.map((r, i) => inProgress[i] ? [shortName(r.sprint), "in progress"] : shortName(r.sprint)),
+        datasets: [{
+          label: "Points completed",
+          data: velocity.map((r) => r.completed),
+          backgroundColor: inProgress.map((p) => (p ? css.seriesMuted : css.series1)),
+          borderRadius: { topLeft: 2, topRight: 2 },
+          borderSkipped: "bottom",
+          maxBarThickness: 48,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...baseTooltip(css),
+            callbacks: {
+              title: (items) => velocity[items[0].dataIndex].sprint,
+              label: (ctx) => {
+                const r = velocity[ctx.dataIndex];
+                return `${r.completed} of ${r.committed} pts completed${inProgress[ctx.dataIndex] ? " so far" : ""}`;
+              },
             },
           },
         },
+        scales: baseScales(css, "Story points"),
       },
-      scales: baseScales(css, "Story points"),
-    },
+    });
   });
 }
 </script>
-</body>
-</html>
+{% endblock %}
