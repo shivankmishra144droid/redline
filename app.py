@@ -46,6 +46,19 @@ def create_app(db_path=None):
     def board():
         return render_template("index.html")
 
+    @app.get("/reports")
+    def reports_page():
+        conn = get_db()
+        return render_template("reports.html",
+                               reports=[queries.run_report(conn, r) for r in queries.REPORTS])
+
+    @app.get("/api/reports/<key>")
+    def report_json(key):
+        report = next((r for r in queries.REPORTS if r["key"] == key), None)
+        if report is None:
+            abort(404, "unknown report")
+        return jsonify(queries.run_report(get_db(), report))
+
     # ---- sprints -------------------------------------------------------
 
     @app.get("/api/sprints")
