@@ -1,0 +1,16 @@
+# Render Blueprint: free web service running the real Flask + SQLite app.
+# The filesystem on the free plan is ephemeral, so the demo reseeds on every
+# start: dates stay relative to today and any edits reset after a restart.
+services:
+  - type: web
+    name: sprint-tracker
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One worker (gunicorn's default) so SQLite never sees concurrent writers.
+    startCommand: python seed.py && gunicorn app:app --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/sprints
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
