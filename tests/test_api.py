@@ -71,6 +71,28 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(data["remaining"][4])
         self.assertEqual((data["ideal"][0], data["ideal"][-1]), (8, 0))
 
+    def test_reports(self):
+        import db
+        conn = db.connect(self.db_path)
+        stuck = db.add_task(conn, self.sprint_id, "stuck", 5, assignee="Asha", at="2026-09-01 09:00:00")
+        db.move_task(conn, stuck, "doing", at="2026-09-02 09:00:00")
+        fresh = db.add_task(conn, self.sprint_id, "fresh", 2)
+        db.move_task(conn, fresh, "doing")
+        done = db.add_task(conn, self.sprint_id, "done", 3, at="2026-09-01 09:00:00")
+        db.move_task(conn, done, "doing", at="2026-09-02 09:00:00")
+        db.move_task(conn, done, "done", at="2026-09-04 09:00:00")
+        conn.commit()
+        conn.close()
+        r = self.client.get("/api/reports/stuck").get_json()
+        self.assertEqual([row["title"] for row in r["rows"]], ["stuck"])
+        v = self.client.get("/api/reports/velocity").get_json()["rows"][0]
+        self.assertEqual((v["committed"], v["completed"]), (10, 3))
+        c = self.client.get("/api/reports/cycle_time").get_json()["rows"][0]
+        self.assertEqual(c["avg_cycle_days"], 2.0)
+        page = self.client.get("/reports")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"velocity-chart", page.data)
+
     def test_delete_sprint_cascades(self):
         task = self.add_task()
         self.assertEqual(self.client.delete(f"/api/sprints/{self.sprint_id}").status_code, 204)

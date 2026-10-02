@@ -154,3 +154,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .board { grid-template-columns: 1fr; }
   .new-sprint { margin-left: 0; }
 }
+
+.table-scroll { overflow-x: auto; margin-top: 8px; }
+.report .chart-wrap { height: 260px; margin-bottom: 8px; }
+.sql { margin-top: 10px; }
+.sql summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 500; }
+.sql pre {
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font: 12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+}
