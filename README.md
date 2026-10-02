@@ -5,6 +5,12 @@ and a reports page that runs plain SQL against SQLite.
 
 **Stack:** Python · Flask · SQLite · one HTML page with Chart.js. No auth, no build step.
 
+![Board](docs/board.png)
+![Burndown](docs/burndown.png)
+![Reports](docs/reports.png)
+
+> Screenshots: run the app with the seed data and save captures to `docs/`.
+
 ## User stories
 
 | # | As a… | I want to… | So that… |
@@ -17,6 +23,98 @@ and a reports page that runs plain SQL against SQLite.
 | 6 | Team | see velocity across past sprints | we can plan the next sprint realistically |
 | 7 | Scrum Master | list tasks stuck in "doing" for more than 3 days | I can unblock people at stand-up |
 
-## Status
+All seven are implemented in v0.1.
 
-Work in progress. Run instructions, screenshots and a retro are added as features land.
+## Run it
+
+```bash
+python -m venv .venv
+.venv/Scripts/activate          # Windows; use `source .venv/bin/activate` on macOS/Linux
+pip install -r requirements.txt
+python seed.py                  # creates sprints.db with 4 sprints of realistic data
+python app.py                   # http://localhost:5000
+```
+
+Run the tests with `python -m unittest discover -s tests`.
+Set `SPRINT_DB=path/to/file.db` to use a different database.
+
+## How it works
+
+```
+sprints ──< tasks ──< status_history
+```
+
+| Table | Purpose |
+|-------|---------|
+| `sprints` | name, goal, start/end date |
+| `tasks` | title, story points, status (`todo`/`doing`/`done`, enforced by a CHECK), assignee, sprint |
+| `status_history` | one row every time a task enters a status, including its first one |
+
+`status_history` is the source of truth for anything time-based. Every insert and status change
+goes through `db.add_task` / `db.move_task`, so the history is always complete. From it:
+
+- **Burndown** is a recursive CTE that generates each sprint day, then finds each task's latest
+  status as of that day's end. Tasks added mid-sprint show up as scope increases instead of
+  silently distorting the line.
+- **Velocity** counts points whose status was `done` *by the sprint's last day*, so work
+  finished late doesn't inflate an old sprint.
+- **Stuck tasks** uses the time of each task's *last* status change, not `created_at`.
+
+All timestamps are stored as UTC `YYYY-MM-DD HH:MM:SS`, the same format SQLite's `datetime()`
+returns. That keeps string comparisons like `changed_at <= datetime('now', '-3 days')` correct.
+
+### Reports (`/reports`)
+
+Each report is one SQL query in [`queries.py`](queries.py). The page shows its SQL beside the results.
+
+| Report | Question it answers |
+|--------|---------------------|
+| Velocity per sprint | How many points do we really finish per sprint? |
+| Stuck in "doing" > 3 days | Who needs help at stand-up today? |
+| Points by assignee | Is the work spread evenly? |
+| Cycle time per sprint | How long does a task take from start to done? |
+
+### API
+
+| Method | Path | |
+|--------|------|-|
+| GET / POST | `/api/sprints` | list (with committed/done points) / create |
+| GET / DELETE | `/api/sprints/<id>` | sprint with its tasks / delete (cascades) |
+| GET | `/api/sprints/<id>/burndown` | labels, remaining, ideal, scope |
+| POST | `/api/sprints/<id>/tasks` | create task |
+| PATCH / DELETE | `/api/tasks/<id>` | edit title, points, assignee, status / delete |
+| POST | `/api/tasks/<id>/move` | `{"status": "doing"}` |
+| GET | `/api/tasks/<id>/history` | status changes |
+| GET | `/api/reports/<key>` | `velocity`, `stuck`, `assignees`, `cycle_time` |
+
+## How it was built
+
+The work was split into small feature branches, each merged into `main` with `--no-ff` so every
+feature shows up as one reviewable unit in `git log --graph`:
+
+`feat/schema` → `feat/crud` → `feat/board` → `feat/burndown` → `feat/reports` → `feat/seed` → tag `v0.1`
+
+The seed data's active sprint, "Sprint 4 · Build the sprint tracker", is the backlog for this repo.
+
+## Retro
+
+<!-- DRAFT: rewrite this in your own words after you've used the tool for a while. -->
+
+**What went well**
+- Making `status_history` the single source of truth paid off. The burndown, velocity, cycle
+  time and stuck reports are all just queries over it, with no extra bookkeeping.
+- Each feature branch shipped with tests, which pinned down the edge cases that matter for a
+  burndown: tasks added mid-sprint, and days that haven't happened yet.
+
+**What didn't**
+- A timestamp mismatch (Python's `isoformat()` uses a `T`, SQLite's `datetime()` uses a space)
+  would have quietly broken the stuck report. It's now one format everywhere, but that's a
+  convention, not something the schema enforces.
+- A database connection was opened without being closed, which only showed up on Windows,
+  where a file can't be deleted while it's open. The tests caught it.
+
+**What I'd change next**
+- Carry unfinished tasks into the next sprint instead of leaving them in the old one.
+- Add a backlog that isn't tied to a sprint, plus sprint planning against average velocity.
+- Store the task order within a column, and add optimistic UI updates on drag.
+- Use Alembic-style migrations once the schema starts changing.
