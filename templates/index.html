@@ -1,98 +1,109 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprint Tracker</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-<header class="topbar">
-  <h1>Sprint Tracker</h1>
-  <nav><a href="/" aria-current="page">Board</a><a href="/reports">Reports</a></nav>
-</header>
+{% extends "base.html" %}
+{% set active = "board" %}
 
-<main>
-  <section class="sprint-bar">
-    <label>Sprint
-      <select id="sprint-select"></select>
-    </label>
-    <div class="sprint-meta">
-      <span id="sprint-dates"></span>
-      <span id="sprint-goal" class="muted"></span>
-    </div>
-    <details class="new-sprint">
-      <summary>New sprint</summary>
-      <form id="sprint-form" class="inline-form">
-        <input name="name" placeholder="Sprint name" required>
-        <input name="goal" placeholder="Goal (optional)">
-        <input name="start_date" type="date" required>
-        <input name="end_date" type="date" required>
-        <button type="submit">Create</button>
-      </form>
-    </details>
-  </section>
+{% block main %}
+<section class="sprint-head">
+  <div>
+    <div class="eyebrow" id="sprint-eyebrow">&nbsp;</div>
+    <h1 id="sprint-title">Sprint</h1>
+    <p class="lede" id="sprint-goal"></p>
+  </div>
+  <div class="sprint-controls">
+    <select id="sprint-select" aria-label="Sprint"></select>
+    <button class="btn" type="button" id="new-sprint">New sprint</button>
+  </div>
+</section>
 
-  <section class="progress-row">
-    <div class="progress-label"><strong id="progress-text">0 / 0 pts</strong> <span class="muted" id="progress-pct"></span></div>
+<section class="stats" aria-label="Sprint progress">
+  <div class="stat">
+    <div class="stat-label">Points done</div>
+    <div class="stat-value" id="progress-text">0 <small>/ 0</small></div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Complete</div>
+    <div class="stat-value" id="progress-pct">0%</div>
     <div class="progress"><div id="progress-fill"></div></div>
-  </section>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Days left</div>
+    <div class="stat-value" id="days-left">–</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Stuck in doing &gt; 3 days</div>
+    <div class="stat-value" id="stuck-count">0</div>
+  </div>
+</section>
 
-  <form id="task-form" class="inline-form task-form">
-    <input name="title" placeholder="New task title" required>
-    <input name="points" type="number" min="0" value="3" aria-label="Story points" title="Story points">
-    <input name="assignee" placeholder="Assignee">
-    <button type="submit">Add task</button>
+<section class="board" id="board">
+  <div class="column" data-status="todo">
+    <div class="column-head"><span class="sq sq-todo"></span>To do <span class="count"></span></div>
+    <div class="cards"></div>
+    <form id="task-form" class="add-task" autocomplete="off">
+      <input name="title" placeholder="+ Add a task" required aria-label="Task title">
+      <div class="more">
+        <input name="points" type="number" min="0" value="3" aria-label="Story points" title="Story points">
+        <input name="assignee" placeholder="Assignee" aria-label="Assignee">
+        <button type="submit" class="btn btn-primary">Add</button>
+      </div>
+    </form>
+  </div>
+  <div class="column" data-status="doing">
+    <div class="column-head"><span class="sq sq-doing"></span>Doing <span class="count"></span></div>
+    <div class="cards"></div>
+  </div>
+  <div class="column" data-status="done">
+    <div class="column-head"><span class="sq sq-done"></span>Done <span class="count"></span></div>
+    <div class="cards"></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div>
+      <h2>Burndown</h2>
+      <p>Story points not yet done at the end of each day.</p>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i></i>Remaining</span>
+      <span><i class="dashed"></i>Ideal</span>
+    </div>
+  </div>
+  <div class="chart-wrap"><canvas id="burndown" role="img" aria-label="Burndown chart: remaining story points per day against an ideal line"></canvas></div>
+  <details class="data-table">
+    <summary>Show as table</summary>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Day</th><th class="num">Remaining</th><th class="num">Ideal</th><th class="num">Scope</th></tr></thead>
+        <tbody id="burndown-rows"></tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<dialog id="sprint-dialog">
+  <form id="sprint-form">
+    <h2>New sprint</h2>
+    <label class="field">Name <input name="name" required placeholder="Sprint 5 · Polish"></label>
+    <label class="field">Goal <input name="goal" placeholder="Optional"></label>
+    <div class="field-row">
+      <label class="field">Starts <input name="start_date" type="date" required></label>
+      <label class="field">Ends <input name="end_date" type="date" required></label>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancel-sprint">Cancel</button>
+      <button type="submit" class="btn btn-primary">Create sprint</button>
+    </div>
   </form>
+</dialog>
 
-  <section class="board" id="board">
-    <div class="column" data-status="todo"><h2>To do <span class="count"></span></h2><div class="cards"></div></div>
-    <div class="column" data-status="doing"><h2>Doing <span class="count"></span></h2><div class="cards"></div></div>
-    <div class="column" data-status="done"><h2>Done <span class="count"></span></h2><div class="cards"></div></div>
-  </section>
+<p id="error" class="error" role="alert" hidden></p>
+{% endblock %}
 
-  <section class="panel">
-    <h2>Burndown</h2>
-    <p class="muted small">Story points not yet done at the end of each day, against an ideal straight line.</p>
-    <div class="chart-wrap"><canvas id="burndown" aria-label="Burndown chart" role="img"></canvas></div>
-    <details class="data-table">
-      <summary>Show data</summary>
-      <table><thead><tr><th>Day</th><th>Remaining</th><th>Ideal</th><th>Scope</th></tr></thead><tbody id="burndown-rows"></tbody></table>
-    </details>
-  </section>
-
-  <p id="error" class="error" role="alert" hidden></p>
-</main>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="{{ url_for('static', filename='charts.js') }}"></script>
-<script>
-let burndownChart = null;
-document.addEventListener("sprint:changed", async (e) => {
-  const data = await api(`/api/sprints/${e.detail.id}/burndown`);
-  const css = chartTheme();
-  const config = {
-    type: "line",
-    data: {
-      labels: data.labels.map((d) => d.slice(5)),
-      datasets: [
-        { label: "Remaining", data: data.remaining, borderColor: css.series1, backgroundColor: css.series1,
-          borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: css.surface, pointBorderWidth: 2, tension: 0 },
-        { label: "Ideal", data: data.ideal, borderColor: css.reference, backgroundColor: css.reference,
-          borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 },
-      ],
-    },
-    options: baseLineOptions(css, "Story points"),
-  };
-  if (burndownChart) burndownChart.destroy();
-  burndownChart = new Chart($("#burndown"), config);
-  $("#burndown-rows").innerHTML = data.labels.map((d, i) =>
-    `<tr><td>${d}</td><td>${data.remaining[i] ?? "—"}</td><td>${data.ideal[i]}</td><td>${data.scope[i]}</td></tr>`).join("");
-});
-</script>
-
+{% block scripts %}
 <script>
 const STATUSES = ["todo", "doing", "done"];
+const STUCK_DAYS = 3;
+const DAY_MS = 86400000;
 const $ = (sel) => document.querySelector(sel);
 let currentSprint = null;
 
@@ -114,11 +125,29 @@ function showError(msg) {
   const el = $("#error");
   el.textContent = msg;
   el.hidden = false;
-  setTimeout(() => (el.hidden = true), 4000);
+  clearTimeout(showError.timer);
+  showError.timer = setTimeout(() => (el.hidden = true), 4000);
 }
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+// Timestamps are stored as UTC 'YYYY-MM-DD HH:MM:SS'.
+const parseUtc = (ts) => new Date(ts.replace(" ", "T") + "Z");
+const fmtDate = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
+// "Sprint 4 · Build the tracker" -> ["Sprint 4", "Build the tracker"]
+function splitName(name) {
+  const i = name.indexOf(" · ");
+  return i === -1 ? [null, name] : [name.slice(0, i), name.slice(i + 3)];
+}
+
+function daysInStatus(task) {
+  return task.status_since ? Math.floor((Date.now() - parseUtc(task.status_since)) / DAY_MS) : 0;
 }
 
 async function loadSprints(selectId) {
@@ -132,9 +161,6 @@ async function loadSprints(selectId) {
   await loadSprint(pick);
 }
 
-function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
-function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
-
 async function loadSprint(id) {
   currentSprint = await api(`/api/sprints/${id}`);
   localStorageSet("sprint", String(id));
@@ -142,14 +168,36 @@ async function loadSprint(id) {
   document.dispatchEvent(new CustomEvent("sprint:changed", { detail: currentSprint }));
 }
 
+function renderHeader(sprint) {
+  if (!sprint) {
+    $("#sprint-eyebrow").textContent = "No sprints yet";
+    $("#sprint-title").textContent = "Create your first sprint";
+    $("#sprint-goal").textContent = "";
+    return;
+  }
+  const [label, title] = splitName(sprint.name);
+  const start = Date.parse(sprint.start_date), end = Date.parse(sprint.end_date);
+  const total = Math.round((end - start) / DAY_MS) + 1;
+  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  const day = Math.round((today - start) / DAY_MS) + 1;
+  const when = day < 1 ? "Not started" : day > total ? "Finished" : `Day ${day} of ${total}`;
+  $("#sprint-eyebrow").textContent = [label, `${fmtDate(sprint.start_date)} – ${fmtDate(sprint.end_date)}`, when].filter(Boolean).join("  ·  ");
+  $("#sprint-title").textContent = title;
+  $("#sprint-goal").textContent = sprint.goal || "";
+  $("#days-left").textContent = day > total ? "0" : String(Math.min(total, total - day + 1));
+}
+
 function renderBoard(sprint) {
-  $("#sprint-dates").textContent = sprint ? `${sprint.start_date} → ${sprint.end_date}` : "No sprints yet — create one.";
-  $("#sprint-goal").textContent = sprint?.goal || "";
+  renderHeader(sprint);
   const committed = sprint?.committed || 0, done = sprint?.done || 0;
   const pct = committed ? Math.round((done / committed) * 100) : 0;
-  $("#progress-text").textContent = `${done} / ${committed} pts done`;
-  $("#progress-pct").textContent = `(${pct}%)`;
+  $("#progress-text").innerHTML = `${done} <small>/ ${committed}</small>`;
+  $("#progress-pct").textContent = `${pct}%`;
   $("#progress-fill").style.width = `${pct}%`;
+
+  const stuck = (sprint?.tasks || []).filter((t) => t.status === "doing" && daysInStatus(t) > STUCK_DAYS).length;
+  $("#stuck-count").textContent = stuck;
+  $("#stuck-count").classList.toggle("attention", stuck > 0);
 
   for (const status of STATUSES) {
     const col = document.querySelector(`.column[data-status="${status}"]`);
@@ -161,16 +209,22 @@ function renderBoard(sprint) {
 
 function cardHtml(t) {
   const i = STATUSES.indexOf(t.status);
+  let age = "";
+  if (t.status === "doing") {
+    const d = daysInStatus(t);
+    const label = d === 0 ? "Started today" : `${d}d in doing`;
+    age = `<span class="age ${d > STUCK_DAYS ? "stuck" : ""}">${d > STUCK_DAYS ? "Stuck · " : ""}${label}</span>`;
+  }
   return `<article class="card" draggable="true" data-id="${t.id}">
     <div class="card-title">${escapeHtml(t.title)}</div>
     <div class="card-meta">
-      <span class="pts" title="Story points">${t.points}</span>
-      <span class="assignee">${escapeHtml(t.assignee || "unassigned")}</span>
+      <span>${escapeHtml(t.assignee || "Unassigned")}</span>${age}
+      <span class="pts" title="${t.points} story points">${t.points} pt</span>
     </div>
     <div class="card-actions">
-      <button data-move="${STATUSES[i - 1] || ""}" ${i === 0 ? "disabled" : ""} aria-label="Move left">←</button>
-      <button data-move="${STATUSES[i + 1] || ""}" ${i === 2 ? "disabled" : ""} aria-label="Move right">→</button>
-      <button data-delete aria-label="Delete task" class="danger">✕</button>
+      <button data-move="${STATUSES[i - 1] || ""}" ${i === 0 ? "disabled" : ""}>← ${STATUSES[i - 1] || ""}</button>
+      <button data-move="${STATUSES[i + 1] || ""}" ${i === 2 ? "disabled" : ""}>${STATUSES[i + 1] || ""} →</button>
+      <button data-delete aria-label="Delete task">Delete</button>
     </div>
   </article>`;
 }
@@ -196,7 +250,7 @@ $("#board").addEventListener("dragstart", (e) => {
 });
 document.querySelectorAll(".column").forEach((col) => {
   col.addEventListener("dragover", (e) => { e.preventDefault(); col.classList.add("drop"); });
-  col.addEventListener("dragleave", () => col.classList.remove("drop"));
+  col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
   col.addEventListener("drop", async (e) => {
     e.preventDefault();
     col.classList.remove("drop");
@@ -207,12 +261,16 @@ document.querySelectorAll(".column").forEach((col) => {
 
 $("#sprint-select").addEventListener("change", (e) => loadSprint(e.target.value));
 
+const dialog = $("#sprint-dialog");
+$("#new-sprint").addEventListener("click", () => dialog.showModal());
+$("#cancel-sprint").addEventListener("click", () => dialog.close());
+
 $("#sprint-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   const sprint = await api("/api/sprints", { method: "POST", body: data });
   e.target.reset();
-  e.target.closest("details").open = false;
+  dialog.close();
   await loadSprints(sprint.id);
 });
 
@@ -223,10 +281,35 @@ $("#task-form").addEventListener("submit", async (e) => {
   data.points = Number(data.points);
   await api(`/api/sprints/${currentSprint.id}/tasks`, { method: "POST", body: data });
   e.target.title.value = "";
+  e.target.title.focus();
   await loadSprint(currentSprint.id);
+});
+
+// ---- burndown ----
+let burndownChart = null;
+document.addEventListener("sprint:changed", async (e) => {
+  const data = await api(`/api/sprints/${e.detail.id}/burndown`);
+  await document.fonts.ready;
+  const css = chartTheme();
+  const config = {
+    type: "line",
+    data: {
+      labels: data.labels.map(fmtDate),
+      datasets: [
+        { label: "Remaining", data: data.remaining, borderColor: css.series1, backgroundColor: css.series1,
+          borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, pointBorderColor: css.surface, pointBorderWidth: 2, tension: 0 },
+        { label: "Ideal", data: data.ideal, borderColor: css.reference, backgroundColor: css.reference,
+          borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0 },
+      ],
+    },
+    options: baseLineOptions(css, "Story points"),
+  };
+  if (burndownChart) burndownChart.destroy();
+  burndownChart = new Chart($("#burndown"), config);
+  $("#burndown-rows").innerHTML = data.labels.map((d, i) =>
+    `<tr><td>${d}</td><td class="num">${data.remaining[i] ?? "—"}</td><td class="num">${data.ideal[i]}</td><td class="num">${data.scope[i]}</td></tr>`).join("");
 });
 
 loadSprints();
 </script>
-</body>
-</html>
+{% endblock %}

@@ -92,7 +92,9 @@ def create_app(db_path=None):
     def get_sprint(sprint_id):
         sprint = dict(sprint_or_404(sprint_id))
         tasks = get_db().execute(
-            "SELECT * FROM tasks WHERE sprint_id = ? ORDER BY id", (sprint_id,)
+            """SELECT t.*,
+                      (SELECT MAX(changed_at) FROM status_history h WHERE h.task_id = t.id) AS status_since
+               FROM tasks t WHERE t.sprint_id = ? ORDER BY t.id""", (sprint_id,)
         ).fetchall()
         sprint["tasks"] = [dict(t) for t in tasks]
         sprint["committed"] = sum(t["points"] for t in tasks)
