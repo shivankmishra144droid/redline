@@ -5,11 +5,11 @@ and a reports page that runs plain SQL against SQLite.
 
 **Stack:** Python · Flask · SQLite · one HTML page with Chart.js. No auth, no build step.
 
-![Board](docs/board.png)
-![Burndown](docs/burndown.png)
-![Reports](docs/reports.png)
+![Board](docs/board.jpg)
+![Burndown](docs/burndown.jpg)
+![Reports](docs/reports.jpg)
 
-> Screenshots: run the app with the seed data and save captures to `docs/`.
+_Screenshots use the seed data._
 
 ## User stories
 
@@ -29,7 +29,7 @@ All seven are implemented in v0.1.
 
 ```bash
 python -m venv .venv
-.venv/Scripts/activate          # Windows; use `source .venv/bin/activate` on macOS/Linux
+.venv\Scripts\Activate.ps1      # PowerShell; Git Bash: source .venv/Scripts/activate; macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python seed.py                  # creates sprints.db with 4 sprints of realistic data
 python app.py                   # http://localhost:5000
@@ -94,17 +94,19 @@ feature shows up as one reviewable unit in `git log --graph`:
 
 `feat/schema` → `feat/crud` → `feat/board` → `feat/burndown` → `feat/reports` → `feat/seed` → tag `v0.1`
 
-The seed data's active sprint, "Sprint 4 · Build the sprint tracker", is the backlog for this repo.
+The seed data is fictional: a five-person team over four two-week sprints. The active sprint,
+"Sprint 4 · Build the sprint tracker", is demo data shaped like this project's backlog, not a
+record of how it was actually built.
 
 ## Retro
 
-<!-- DRAFT: rewrite this in your own words after you've used the tool for a while. -->
+> **Draft:** these notes are from the initial build. Replace them with your own retro after running a real sprint in the tool.
 
 **What went well**
 - Making `status_history` the single source of truth paid off. The burndown, velocity, cycle
   time and stuck reports are all just queries over it, with no extra bookkeeping.
-- Each feature branch shipped with tests, which pinned down the edge cases that matter for a
-  burndown: tasks added mid-sprint, and days that haven't happened yet.
+- Tests landed with the API, burndown and reports branches. They pinned down the edge cases
+  that matter for a burndown: tasks added mid-sprint, and days that haven't happened yet.
 
 **What didn't**
 - A timestamp mismatch (Python's `isoformat()` uses a `T`, SQLite's `datetime()` uses a space)
