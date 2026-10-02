@@ -48,7 +48,7 @@ CURRENT_SPRINT = ("Sprint 4 · Build the sprint tracker", "Ship v0.1 of this too
     ("Tag v0.1 and write retro", 1, "Asha", "todo", None, None),
     ("Dark mode", 2, "Chen", "todo", None, None),
 ])
-SCOPE_CREEP = ("Fix: stuck report used created_at", 2, "Dana", "done", 4, 5, 4)  # + day added
+SCOPE_CREEP = ("Add task history endpoint", 2, "Dana", "done", 4, 5, 4)  # + day added
 
 
 def ts(day, hour, minute=0):
