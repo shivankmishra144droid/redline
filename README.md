@@ -5,6 +5,11 @@ and a reports page that runs plain SQL against SQLite.
 
 **Stack:** Python · Flask · SQLite · one HTML page with Chart.js. No auth, no build step.
 
+**Live demo:** https://sprint-tracker-7s8v.onrender.com · [Reports](https://sprint-tracker-7s8v.onrender.com/reports)
+
+> Hosted on Render's free tier: the first visit after ~15 idle minutes takes about a minute
+> to wake up. The demo reseeds on every restart, so feel free to move tasks around.
+
 ![Board](docs/board.jpg)
 ![Burndown](docs/burndown.jpg)
 ![Reports](docs/reports.jpg)
@@ -37,6 +42,9 @@ python app.py                   # http://localhost:5000
 
 Run the tests with `python -m unittest discover -s tests`.
 Set `SPRINT_DB=path/to/file.db` to use a different database.
+
+**Deploy:** [`render.yaml`](render.yaml) is a Render Blueprint (free plan, reseeds on start, single
+gunicorn worker so SQLite has one writer).
 
 ## How it works
 
