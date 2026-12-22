@@ -5,64 +5,48 @@
 {# What each report shows: its title, the columns worth reading, and the one drawn as a bar.
    The query under it returns more than this. #}
 {% set views = {
-  "stuck": {
-    "title": "Stuck over 3 days", "columns": {"title": "Task", "assignee": "Assignee", "days_in_doing": "Days in Doing"},
-    "empty": "Nothing is stuck. Tasks show up here after 3 days in Doing."},
-  "assignees": {
-    "title": "Points done", "columns": {"assignee": "Assignee", "done_points": "Points done"}, "meter": "done_points",
-    "empty": "No tasks yet. Add some on the board to see who has what."},
-  "cycle_time": {
-    "title": "Days from start to done", "columns": {"sprint": "Sprint", "avg_cycle_days": "Average days"}, "meter": "avg_cycle_days",
-    "empty": "No finished tasks yet. This fills in once a task goes from Doing to Done."},
+  "progress": {
+    "title": "Progress by student", "columns": {"student": "Student", "percent": "Approved"}, "meter": "percent", "unit": "%",
+    "note": "Share of each project’s weight that is approved.",
+    "empty": "No projects yet."},
+  "feedback": {
+    "title": "Days waiting for your feedback", "columns": {"student": "Student", "avg_days": "Average days"}, "meter": "avg_days",
+    "note": "Average time from submitting work to getting an answer.",
+    "empty": "Nothing reviewed yet."},
+  "usual": {
+    "title": "Usual time in each step", "columns": {"status": "Step", "p50_days": "Half take under", "p85_days": "85% take under"}, "unit": " days", "head": true,
+    "note": "Work that stays longer than the 85% mark is flagged on the board.",
+    "empty": "No finished steps yet."},
 } %}
-
-{% macro sql(r) %}
-<details>
-  <summary>SQL</summary>
-  <pre tabindex="0" aria-label="SQL for this report"><code>{{ r.sql }}</code></pre>
-</details>
-{% endmacro %}
 
 {% block main %}
 <section class="page-head">
   <h1>Reports</h1>
 </section>
 
-{% set velocity = reports | selectattr("key", "equalto", "velocity") | first %}
-<section class="panel" id="velocity">
-  <div class="panel-grid">
-    <div class="panel-copy">
-      <h2>Velocity</h2>
-      <p class="verdict" id="velocity-verdict">{% if not velocity.rows %}No sprints yet. Create one on the board to start measuring.{% endif %}</p>
-    </div>
-    {% if velocity.rows %}
-    <div class="columns velocity enter" id="velocity-chart" role="group" aria-label="Points completed out of points committed, per sprint"></div>
-    {% endif %}
-  </div>
-  {{ sql(velocity) }}
-</section>
-
 <div class="reports">
-  {% for r in reports if r.key in views %}
+  {% for r in reports %}
   {% set view = views[r.key] %}
   <section class="report" id="{{ r.key }}">
     <h2>{{ view.title }}</h2>
+    <p class="report-note">{{ view.note }}</p>
     {% if r.rows %}
-    {% set top = ((r.rows | map(attribute=view.meter) | reject("none") | list) + [0.1]) | max if view.meter else 1 %}
+    {% set top = 100 if view.unit == "%" else ((r.rows | map(attribute=view.meter) | list) + [0.1]) | max if view.meter else 1 %}
     <div class="table-scroll">
       <table>
-        <thead class="sr"><tr>{% for label in view.columns.values() %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+        <thead {% if not view.head %}class="sr"{% endif %}><tr>{% for label in view.columns.values() %}<th scope="col" class="{{ 'num' if not loop.first }}">{{ label }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for row in r.rows %}
           {% set i = loop.index0 %}
           <tr>
             {% for c in view.columns %}
             {% if c == view.meter %}<td class="meter-cell" aria-hidden="true"><div class="meter"><i style="--i:{{ i }};width:{{ ((row[c] or 0) / top * 100) | round(1) }}%"></i></div></td>{% endif %}
-            <td class="{{ 'num' if row[c] is number }} {{ 'strong' if loop.first }} {{ 'late' if c == 'days_in_doing' }}">
+            <td class="{{ 'strong' if loop.first else 'num' }}">
               {%- if row[c] is none %}–
-              {%- elif c == "sprint" %}{{ row[c].split(" · ")[0] }}
-              {%- elif c == "days_in_doing" %}{{ row[c] | int }} days
-              {%- else %}{{ row[c] }}{% endif -%}
+              {%- elif c == "status" %}{{ row[c] | replace("_", " ") | capitalize }}
+              {%- elif c == "percent" %}{{ row[c] | int }}%
+              {%- elif loop.first %}{{ row[c] }}
+              {%- else %}{{ row[c] }}{{ view.unit }}{% endif -%}
             </td>
             {% endfor %}
           </tr>
@@ -71,33 +55,11 @@
       </table>
     </div>
     {% else %}<p class="empty">{{ view.empty }}</p>{% endif %}
-    {{ sql(r) }}
+    <details>
+      <summary>SQL</summary>
+      <pre tabindex="0" aria-label="SQL for this report"><code>{{ r.sql }}</code></pre>
+    </details>
   </section>
   {% endfor %}
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-const velocity = {{ (reports | selectattr("key", "equalto", "velocity") | first).rows | tojson }};
-if (velocity.length) {
-  // A sprint that hasn't ended isn't a velocity data point: draw it apart and leave it out of the average.
-  const running = (r) => r.end_date >= todayUtc();
-  const finished = velocity.filter((r) => !running(r));
-  const average = Math.round(finished.reduce((sum, r) => sum + r.completed, 0) / finished.length);
-  $("#velocity-verdict").textContent = finished.length
-    ? `The team finishes about ${plural(average, "point")} a sprint.`
-    : "No sprint has finished yet, so there is no average to plan with.";
-
-  const max = Math.max(1, ...velocity.map((r) => r.committed));
-  $("#velocity-chart").innerHTML = velocity.map((r, i) => `<div class="col ${running(r) ? "running" : ""}" style="--i:${i * 3}" title="${escapeHtml(r.sprint)}">
-    <div class="col-plot">
-      <div class="commit" style="height:${(r.committed / max) * 100}%"></div>
-      <div class="bar" style="height:${(r.completed / max) * 100}%"></div>
-    </div>
-    <span class="col-value">${r.completed} of ${r.committed}${running(r) ? " so far" : ""}</span>
-    <span class="col-label">${escapeHtml(splitName(r.sprint)[0])}</span>
-  </div>`).join("");
-}
-</script>
 {% endblock %}

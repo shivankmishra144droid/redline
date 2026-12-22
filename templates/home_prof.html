@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% set active = "home" %}
+
+{% macro ago(day) -%}
+{%- set n = (today - day).days -%}
+{{ "today" if n < 1 else "1 day ago" if n == 1 else n ~ " days ago" }}
+{%- endmacro %}
+
+{% macro why(r) -%}
+{%- if r.attention == "stuck" -%}<q>{{ r.blocker }}</q>
+{%- elif r.attention == "waiting" -%}Submitted {{ ago(as_date(r.oldest_submitted)) }}
+{%- elif r.attention == "overdue" -%}Ended <time datetime="{{ r.end_date }}">{{ r.end_date }}</time>
+{%- elif r.attention == "missed" -%}{{ r.missed }} in a row{% if not r.last_week %}, none sent so far{% endif %}
+{%- elif r.attention == "unread" -%}Sent {{ ago(as_date(r.oldest_unread)) }}
+{%- elif r.attention == "not_reported" and r.missed -%}Missed last week too
+{%- elif r.attention == "up_to_date" and r.start_date > today.isoformat() -%}Starts <time datetime="{{ r.start_date }}">{{ r.start_date }}</time>
+{%- endif -%}
+{%- endmacro %}
+
+{% block main %}
+<section class="page-head home-head">
+  <div>
+    <h1>{% if total %}{{ reported }} of {{ running }} reported{% else %}Add your first student{% endif %}</h1>
+    <p>{% if total %}This week, <time datetime="{{ monday }}">{{ monday }}</time> to <time datetime="{{ sunday }}">{{ sunday }}</time>{% else %}Create a project and Redline makes their login for you.{% endif %}</p>
+  </div>
+  <button class="btn btn-primary" type="button" id="new-project">New project</button>
+</section>
+
+{% for key, title, rows in groups if rows %}
+<section class="group {{ 'urgent' if key in ('stuck', 'waiting', 'overdue', 'missed') }}" id="{{ key }}">
+  <h2>{{ title }} <span class="count">{{ rows | length }}</span></h2>
+  <ul class="rows">
+    {% for r in rows %}
+    <li><a class="row" href="/projects/{{ r.id }}">
+      <span class="row-who"><strong>{{ r.student }}</strong><span>{{ r.title }}</span></span>
+      <span class="row-why">
+        <span>{{ why(r) }}</span>
+        {% if r.oldest_unread and key not in ("unread", "stuck") %}<span class="tag">New update</span>{% endif %}
+        {% if r.missed >= 2 and not r.finished and key != "missed" %}<span class="tag">Missed {{ r.missed }}</span>{% endif %}
+      </span>
+      <span class="row-progress">
+        {% if r.weight %}
+        <span>{{ (r.approved_weight / r.weight * 100) | round | int }}% approved</span>
+        <span class="meter" aria-hidden="true"><i style="width:{{ r.approved_weight / r.weight * 100 }}%"></i></span>
+        {% else %}<span>No deliverables yet</span>{% endif %}
+      </span>
+      <span class="row-chance">{% if r.forecast.status == "ready" %}<strong>{{ r.forecast.chance }}</strong> chance of finishing on time{% endif %}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+<dialog id="project-dialog" aria-labelledby="project-dialog-title">
+  <form id="project-form">
+    <h2 id="project-dialog-title">New project</h2>
+    <label class="field">Project title <input name="title" required maxlength="200"></label>
+    <label class="field">Goal (optional) <input name="goal" placeholder="What will be true when it’s done?"></label>
+    <div class="field-row">
+      <label class="field">Student’s name <input name="student_name" required maxlength="200"></label>
+      <label class="field">Student’s email <input name="student_email" type="email" required></label>
+    </div>
+    <div class="field-row">
+      <label class="field">First day <input name="start_date" type="date" required></label>
+      <label class="field">Last day <input name="end_date" type="date" required></label>
+    </div>
+    <p class="form-error" id="project-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create project</button>
+    </div>
+  </form>
+  <div id="project-created" hidden>
+    <h2>Send the student their login</h2>
+    <p>This password is shown only once.</p>
+    <p class="password"><code id="new-password"></code></p>
+    <div class="dialog-actions"><a class="btn btn-primary" id="open-project">Open the project</a></div>
+  </div>
+</dialog>
+<p id="error" class="error" role="alert" hidden></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+showDates();
+const form = $("#project-form");
+const formError = (message) => { $("#project-error").textContent = message; $("#project-error").hidden = !message; };
+
+$("#new-project").addEventListener("click", () => {
+  form.reset();
+  form.elements.start_date.value = todayUtc();
+  form.elements.end_date.value = addDays(todayUtc(), 16 * 7 - 1);
+  formError("");
+  $("#project-dialog").showModal();
+});
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const { id, password } = await api("/api/projects", { method: "POST", body: Object.fromEntries(new FormData(form)) });
+    const url = `/projects/${id}`;
+    if (!password) return (location.href = url); // the student already has a login
+    form.hidden = true;
+    $("#new-password").textContent = password;
+    $("#open-project").href = url;
+    $("#project-created").hidden = false;
+  } catch (err) { formError(err.message); }
+});
+</script>
+{% endblock %}
