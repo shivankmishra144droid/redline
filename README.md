@@ -1,9 +1,9 @@
-# Sprint Tracker
+# Redline
 
 A tiny Jira-lite: sprints, tasks with story points, a three-column board, a burndown chart,
 and a reports page that runs plain SQL against SQLite.
 
-**Stack:** Python · Flask · SQLite · one HTML page with Chart.js. No auth, no build step.
+**Stack:** Python · Flask · SQLite · plain HTML, CSS and JavaScript. No auth, no build step.
 
 **Live demo:** https://sprint-tracker-7s8v.onrender.com · [Reports](https://sprint-tracker-7s8v.onrender.com/reports)
 
@@ -11,7 +11,7 @@ and a reports page that runs plain SQL against SQLite.
 > to wake up. The demo reseeds on every restart, so feel free to move tasks around.
 
 ![Board](docs/board.jpg)
-![Burndown](docs/burndown.jpg)
+![Theme menu, Cobalt palette](docs/themes.jpg)
 ![Reports](docs/reports.jpg)
 
 _Screenshots use the seed data._
@@ -64,6 +64,8 @@ goes through `db.add_task` / `db.move_task`, so the history is always complete. 
 - **Burndown** is a recursive CTE that generates each sprint day, then finds each task's latest
   status as of that day's end. Tasks added mid-sprint show up as scope increases instead of
   silently distorting the line.
+  On the board, the part of a day's bar above the ideal line is coloured: that is how far
+  behind pace the team was.
 - **Velocity** counts points whose status was `done` *by the sprint's last day*, so work
   finished late doesn't inflate an old sprint.
 - **Stuck tasks** uses the time of each task's *last* status change, not `created_at`.
@@ -73,14 +75,22 @@ returns. That keeps string comparisons like `changed_at <= datetime('now', '-3 d
 
 ### Reports (`/reports`)
 
-Each report is one SQL query in [`queries.py`](queries.py). The page shows its SQL beside the results.
+Each report is one SQL query in [`queries.py`](queries.py). The page shows the columns that answer the
+question, with the full query under each one.
 
 | Report | Question it answers |
 |--------|---------------------|
-| Velocity per sprint | How many points do we really finish per sprint? |
-| Stuck in "doing" > 3 days | Who needs help at stand-up today? |
-| Points by assignee | Is the work spread evenly? |
-| Cycle time per sprint | How long does a task take from start to done? |
+| Velocity | How many points do we really finish per sprint? |
+| Stuck over 3 days | Who needs help at stand-up today? |
+| Points done | Is the work spread evenly? |
+| Days from start to done | How long does a task take from start to done? |
+
+### Themes
+
+The Theme menu has four palettes (Redline, Ink, Cobalt, Pine), each in light and dark. They are
+sets of CSS custom properties at the top of [`static/style.css`](static/style.css). To add one,
+define its tokens there, then add its name in `static/theme.js` and `templates/base.html`.
+The first name in `theme.js` is the default.
 
 ### API
 
