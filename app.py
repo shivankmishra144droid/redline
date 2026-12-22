@@ -6,17 +6,13 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
-from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 import forecast
 import queries
 
-PUBLIC = {"login", "healthz", "static"}
+PUBLIC = {"start", "healthz", "static"}
 MAX_TEXT = 5000
-DEMO_LOGINS = {"prof": "prof@demo.test", "student": "asha@demo.test"}
-# Checked when the email is unknown, so a wrong email takes as long as a wrong password.
-NO_USER_HASH = generate_password_hash(secrets.token_hex())
 
 
 def create_app(db_path=None):
@@ -47,8 +43,8 @@ def create_app(db_path=None):
     # ---- who can do what -------------------------------------------------
 
     @app.before_request
-    def require_login():
-        """Every route needs a login unless it is listed in PUBLIC."""
+    def require_user():
+        """Every route needs someone chosen on the start page, unless it is listed in PUBLIC."""
         g.user = None
         if request.endpoint == "healthz":
             return None
@@ -56,8 +52,8 @@ def create_app(db_path=None):
             g.user = one("SELECT id, name, role FROM users WHERE id = ?", session["user_id"])
         if g.user is None and request.endpoint not in PUBLIC:
             if request.path.startswith("/api/"):
-                abort(401, "Please log in.")
-            return redirect(url_for("login"))
+                abort(401, "Choose teacher or student first.")
+            return redirect(url_for("start"))
         # Other sites can't send JSON here without permission, so this blocks forged requests.
         if request.path.startswith("/api/") and request.method != "GET" and not request.is_json:
             abort(400, "expected JSON")
@@ -68,7 +64,7 @@ def create_app(db_path=None):
             abort(403, f"Only the {'prof' if role == 'prof' else 'student'} can do this.")
 
     def project_or_404(project_id):
-        """The project, if the signed-in user is its student or its prof."""
+        """The project, if the current user is its student or its prof."""
         row = one("""SELECT p.*, s.name AS student, f.name AS prof
                        FROM projects p JOIN users s ON s.id = p.student_id JOIN users f ON f.id = p.prof_id
                       WHERE p.id = ? AND ? IN (p.student_id, p.prof_id)""", project_id, g.user["id"])
@@ -124,27 +120,23 @@ def create_app(db_path=None):
     def healthz():
         return jsonify(ok=True)
 
-    @app.route("/login", methods=["GET", "POST"])
-    def login():
-        error = None
+    @app.route("/start", methods=["GET", "POST"])
+    def start():
+        """Ask who is visiting. This is where a real login would go: nothing is checked."""
         if request.method == "POST":
-            user = one("SELECT * FROM users WHERE email = ?", request.form.get("email", "").strip())
-            matches = check_password_hash(user["password_hash"] if user else NO_USER_HASH,
-                                          request.form.get("password", ""))
-            if user and matches:
+            user = one("SELECT id FROM users WHERE id = ?", request.form.get("user", ""))
+            if user:
                 session.clear()
                 session["user_id"] = user["id"]
                 return redirect(url_for("home"))
-            error = "Email or password is wrong."
-        elif g.user:
-            return redirect(url_for("home"))
-        demo = one("SELECT 1 FROM users WHERE email = ?", DEMO_LOGINS["prof"])
-        return render_template("login.html", error=error, demo=DEMO_LOGINS if demo else None), 401 if error else 200
+        people = get_db().execute("SELECT id, name, role FROM users ORDER BY id").fetchall()
+        return render_template("start.html", teacher=next((p for p in people if p["role"] == "prof"), None),
+                               students=[p for p in people if p["role"] == "student"])
 
-    @app.post("/logout")
-    def logout():
+    @app.post("/switch")
+    def switch():
         session.clear()
-        return redirect(url_for("login"))
+        return redirect(url_for("start"))
 
     @app.get("/")
     def home():
@@ -181,7 +173,7 @@ def create_app(db_path=None):
 
     @app.post("/api/projects")
     def create_project():
-        """Create a project, and an account for its student if the email is new."""
+        """Create a project, and its student if the email is new."""
         require_role("prof")
         title, goal, name, email = text("title", limit=200), text("goal", False), text("student_name", limit=200), text("student_email", limit=200)
         start, end = day("start_date"), day("end_date")
@@ -189,18 +181,14 @@ def create_app(db_path=None):
             abort(400, "The last day is before the first day.")
         if "@" not in email:
             abort(400, "That email doesn't look right.")
-        conn, password = get_db(), None
+        conn = get_db()
         student = one("SELECT id, role FROM users WHERE email = ?", email)
         if student and student["role"] != "student":
             abort(400, "That email belongs to a prof.")
-        if student:
-            student_id = student["id"]
-        else:
-            password = secrets.token_urlsafe(9)
-            student_id = db.add_user(conn, name, email, password, "student")
+        student_id = student["id"] if student else db.add_user(conn, name, email, "student")
         project_id = db.add_project(conn, title, goal, start.isoformat(), end.isoformat(), student_id, g.user["id"])
         conn.commit()
-        return jsonify(id=project_id, password=password), 201
+        return jsonify(id=project_id), 201
 
     @app.get("/api/projects/<int:project_id>")
     def get_project(project_id):

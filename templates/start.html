@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Welcome, Redline{% endblock %}
+
+{% block main %}
+<section class="panel start">
+  <h1>Who’s here?</h1>
+  <p class="panel-note">Weekly updates and reviews for semester projects.</p>
+  {% if teacher %}
+  <div class="start-choices">
+    <form method="post">
+      <h2>Teacher</h2>
+      <p class="panel-note">See every student and review their work.</p>
+      <button class="btn" name="user" value="{{ teacher.id }}">I’m a teacher</button>
+    </form>
+    {% if students %}
+    <form method="post">
+      <h2>Student</h2>
+      <label class="field">Your name
+        <select name="user">{% for s in students %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+      </label>
+      <button class="btn">I’m a student</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="form-error">There’s nobody here yet. Run <code>python seed.py</code> to add the demo data.</p>
+  {% endif %}
+  <p class="login-placeholder">Login goes here later. For now, anyone can pick either one.</p>
+</section>
+{% endblock %}

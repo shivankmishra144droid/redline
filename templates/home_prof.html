@@ -21,7 +21,7 @@
 <section class="page-head home-head">
   <div>
     <h1>{% if total %}{{ reported }} of {{ running }} reported{% else %}Add your first student{% endif %}</h1>
-    <p>{% if total %}This week, <time datetime="{{ monday }}">{{ monday }}</time> to <time datetime="{{ sunday }}">{{ sunday }}</time>{% else %}Create a project and Redline makes their login for you.{% endif %}</p>
+    <p>{% if total %}This week, <time datetime="{{ monday }}">{{ monday }}</time> to <time datetime="{{ sunday }}">{{ sunday }}</time>{% else %}Create a project to add your first student.{% endif %}</p>
   </div>
   <button class="btn btn-primary" type="button" id="new-project">New project</button>
 </section>
@@ -70,12 +70,6 @@
       <button type="submit" class="btn btn-primary">Create project</button>
     </div>
   </form>
-  <div id="project-created" hidden>
-    <h2>Send the student their login</h2>
-    <p>This password is shown only once.</p>
-    <p class="password"><code id="new-password"></code></p>
-    <div class="dialog-actions"><a class="btn btn-primary" id="open-project">Open the project</a></div>
-  </div>
 </dialog>
 <p id="error" class="error" role="alert" hidden></p>
 {% endblock %}
@@ -97,13 +91,8 @@ $("#new-project").addEventListener("click", () => {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const { id, password } = await api("/api/projects", { method: "POST", body: Object.fromEntries(new FormData(form)) });
-    const url = `/projects/${id}`;
-    if (!password) return (location.href = url); // the student already has a login
-    form.hidden = true;
-    $("#new-password").textContent = password;
-    $("#open-project").href = url;
-    $("#project-created").hidden = false;
+    const { id } = await api("/api/projects", { method: "POST", body: Object.fromEntries(new FormData(form)) });
+    location.href = `/projects/${id}`;
   } catch (err) { formError(err.message); }
 });
 </script>

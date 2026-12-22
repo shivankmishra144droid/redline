@@ -6,8 +6,6 @@ from contextlib import closing
 from datetime import date
 from unittest.mock import patch
 
-from werkzeug.security import generate_password_hash
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db  # noqa: E402
@@ -26,10 +24,9 @@ class Base(unittest.TestCase):
         fd, self.path = tempfile.mkstemp(suffix=".db")
         os.close(fd)
         self.addCleanup(os.remove, self.path)
-        # Hashing is slow on purpose; tests don't need it.
-        for p in (patch("db.today", return_value=TODAY), patch("db.generate_password_hash", lambda pw: f"plain${pw}")):
-            p.start()
-            self.addCleanup(p.stop)
+        p = patch("db.today", return_value=TODAY)
+        p.start()
+        self.addCleanup(p.stop)
         self.app = create_app(self.path)
         self.conn = db.connect(self.path)
         self.addCleanup(self.conn.close)
@@ -38,7 +35,7 @@ class Base(unittest.TestCase):
         self.project = self.make_project(self.student)
 
     def user(self, role, name):
-        return db.add_user(self.conn, name, f"{name.replace(' ', '')}@x.test".lower(), "pw", role)
+        return db.add_user(self.conn, name, f"{name.replace(' ', '')}@x.test".lower(), role)
 
     def make_project(self, student, start="2026-11-02", end="2027-02-21", prof=None, at=None):
         new = db.add_project(self.conn, "P", "", start, end, student, prof or self.prof, at or f"{start} 09:00:00")
@@ -66,9 +63,9 @@ class Base(unittest.TestCase):
 
 
 class AccessTest(Base):
-    def test_every_route_needs_login(self):
+    def test_every_route_needs_someone_chosen(self):
         for rule in self.app.url_map.iter_rules():
-            if rule.endpoint in ("login", "healthz", "static"):
+            if rule.endpoint in ("start", "healthz", "static"):
                 continue
             path = rule.rule.replace("<week>", THIS_WEEK)
             for arg in rule.arguments:
@@ -77,7 +74,7 @@ class AccessTest(Base):
                 r = self.call(None, method, path)
                 self.assertIn(r.status_code, (401, 302), f"{method} {path}")
                 if r.status_code == 302:
-                    self.assertEqual(r.location, "/login")
+                    self.assertEqual(r.location, "/start")
 
     def test_only_the_student_and_their_prof_can_see_a_project(self):
         d = self.deliverable()
@@ -99,19 +96,18 @@ class AccessTest(Base):
         self.assertEqual(self.call(self.student, "GET", "/reports").status_code, 403)
         self.assertEqual(self.call(self.student, "POST", "/api/projects").status_code, 403)
 
-    def test_login(self):
-        with patch("db.generate_password_hash", generate_password_hash):
-            db.add_user(self.conn, "Real", "real@x.test", "right", "student")
-        self.conn.commit()
+    def test_start_page(self):
         c = self.app.test_client()
-        wrong = c.post("/login", data={"email": "real@x.test", "password": "no"})
-        unknown = c.post("/login", data={"email": "nobody@x.test", "password": "no"})
-        self.assertEqual((wrong.status_code, unknown.status_code), (401, 401))
-        self.assertIn(b"Email or password is wrong.", wrong.data)
-        self.assertIn(b"Email or password is wrong.", unknown.data)
-        self.assertEqual(c.post("/login", data={"email": "REAL@x.test", "password": "right"}).location, "/")
-        c.post("/logout")
-        self.assertEqual(c.get("/").location, "/login")
+        page = c.get("/start").get_data(as_text=True)
+        self.assertIn("I’m a teacher", page)
+        self.assertIn(f'<option value="{self.student}">Student</option>', page)
+        for nobody in ("", "x", "999"):
+            self.assertEqual(c.post("/start", data={"user": nobody}).status_code, 200)
+            self.assertEqual(c.get("/").location, "/start")
+        self.assertEqual(c.post("/start", data={"user": self.student}).location, "/")
+        self.assertEqual(c.get("/").location, f"/projects/{self.project}")
+        c.post("/switch")
+        self.assertEqual(c.get("/").location, "/start")
 
     def test_other_sites_cannot_post(self):
         r = self.client(self.student).post(f"/api/projects/{self.project}/deliverables", data={"title": "x"})
@@ -174,8 +170,8 @@ class ReviewTest(Base):
                 "student_name": "New", "student_email": "new@x.test"}
         first = self.call(self.prof, "POST", "/api/projects", body)
         self.assertEqual(first.status_code, 201)
-        self.assertTrue(first.get_json()["password"])
-        self.assertIsNone(self.call(self.prof, "POST", "/api/projects", body).get_json()["password"])
+        self.assertEqual(self.call(self.prof, "POST", "/api/projects", body).status_code, 201)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM users WHERE name = 'New'").fetchone()[0], 1)
         for bad in ({"end_date": "2026-01-01"}, {"start_date": "soon"}, {"student_email": "otherprof@x.test"}):
             self.assertEqual(self.call(self.prof, "POST", "/api/projects", {**body, **bad}).status_code, 400, bad)
 
@@ -356,8 +352,7 @@ class ForecastTest(Base):
 
 class SeedTest(unittest.TestCase):
     def test_demo_covers_every_group_on_any_weekday(self):
-        fast = patch("db.generate_password_hash", lambda pw: "x")
-        with fast, tempfile.TemporaryDirectory() as folder, patch("builtins.print"):
+        with tempfile.TemporaryDirectory() as folder, patch("builtins.print"):
             for day in range(21, 28):
                 today, path = date(2026, 12, day), os.path.join(folder, f"{day}.db")
                 with patch("db.today", return_value=today), patch("db.now_ts", return_value=f"{today} 00:05:00"):

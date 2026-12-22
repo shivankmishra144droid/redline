@@ -5,7 +5,7 @@ who has gone quiet and who is likely to miss the deadline, all on one page.
 
 **Stack:** Python · Flask · SQLite · plain HTML, CSS and JavaScript. No build step, no chart library.
 
-**Live demo:** https://sprint-tracker-7s8v.onrender.com. Pick "Enter as a prof" or "Enter as a student".
+**Live demo:** https://sprint-tracker-7s8v.onrender.com. Pick teacher or student to look around.
 
 > Hosted on Render's free tier: the first visit after ~15 idle minutes takes about a minute
 > to wake up. The demo resets on every restart, so feel free to change things.
@@ -38,7 +38,6 @@ python seed.py                  # wipes redline.db and fills it with demo data
 python app.py                   # http://localhost:5000
 ```
 
-Demo logins: `prof@demo.test` or `asha@demo.test`, password `demo1234`.
 Run the tests with `python -m unittest discover -s tests`.
 Set `REDLINE_DB=path/to/file.db` to use a different database.
 
@@ -75,15 +74,17 @@ to Sunday in UTC. A project's first partial week never counts as missed.
 
 ### Permissions
 
-Every route needs a login unless it is on a short public list, and a test walks the whole route map
-to prove it. A project you aren't part of returns 404, so its existence isn't revealed.
+There is no real login yet: the start page asks who you are and believes you, so don't put private
+data in it. Everything after that is enforced on the server. Every route needs someone chosen unless
+it is on a short public list, and a test walks the whole route map to prove it. A project you aren't
+part of returns 404, so its existence isn't revealed.
 Session cookies are `SameSite=Lax` and the API accepts only JSON, which blocks cross-site requests.
 
 ### API
 
 | Method | Path | Who |
 |--------|------|-----|
-| POST | `/api/projects` | prof; also creates the student's login |
+| POST | `/api/projects` | prof; also adds the student |
 | GET | `/api/projects/<id>` | both; everything the project page shows |
 | POST | `/api/projects/<id>/deliverables` | both |
 | POST | `/api/deliverables/<id>/move` | both, within the allowed moves |

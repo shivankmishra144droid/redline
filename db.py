@@ -2,7 +2,6 @@ import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(BASE_DIR, "redline.db")
@@ -55,10 +54,10 @@ def init_db(conn):
     conn.commit()
 
 
-def add_user(conn, name, email, password, role):
+def add_user(conn, name, email, role):
     return conn.execute(
-        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        (name, email, generate_password_hash(password), role),
+        "INSERT INTO users (name, email, role) VALUES (?, ?, ?)",
+        (name, email, role),
     ).lastrowid
 
 
