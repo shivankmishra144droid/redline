@@ -26,9 +26,9 @@
     <span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="theme-word">Theme</span>
   </button>
   {% if g.user %}
-  <form class="account" method="post" action="/logout">
+  <form class="account" method="post" action="/switch">
     <span class="account-name">{{ g.user.name }}</span>
-    <button class="btn" type="submit">Log out</button>
+    <button class="btn" type="submit">Switch</button>
   </form>
   {% endif %}
 </header>

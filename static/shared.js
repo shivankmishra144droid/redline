@@ -26,7 +26,7 @@ async function api(path, options = {}) {
   } catch {
     throw new Error("Can’t reach the server. Check your connection, then try again.");
   }
-  if (res.status === 401) location.href = "/login";
+  if (res.status === 401) location.href = "/start";
   if (!res.ok) {
     const error = new Error((await res.json().catch(() => ({}))).error || res.statusText);
     error.status = res.status;

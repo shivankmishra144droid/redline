@@ -42,29 +42,6 @@
     </div>
   </section>
 
-  <div class="week-grid">
-    <section aria-labelledby="week-title">
-      <h2 id="week-title">This week</h2>
-      <div id="this-week"></div>
-      {% if g.user.role == "student" %}
-      <form id="update-form" class="update-form" hidden>
-        <label class="field">What did you do? <textarea name="done" rows="4" required maxlength="5000"></textarea></label>
-        <label class="field">What’s next? (optional) <textarea name="next" rows="2" maxlength="5000"></textarea></label>
-        <label class="field">Is anything blocking you? (optional) <textarea name="blockers" rows="2" maxlength="5000"></textarea></label>
-        <p class="form-error" id="update-error" role="alert" hidden></p>
-        <div class="dialog-actions">
-          <button type="button" class="btn" id="cancel-update" hidden>Cancel</button>
-          <button type="submit" class="btn btn-primary">Send update</button>
-        </div>
-      </form>
-      {% endif %}
-    </section>
-    <section aria-labelledby="forecast-title">
-      <h2 id="forecast-title">Forecast</h2>
-      <div id="forecast"></div>
-    </section>
-  </div>
-
   <div class="column-tabs" id="column-tabs" role="group" aria-label="Column to show">
     {% for status, name, short, icon in columns %}<button type="button" data-show="{{ status }}" aria-label="{{ name }}"><span>{{ short }}</span><b></b></button>{% endfor %}
   </div>
@@ -92,6 +69,29 @@
     </div>
     {% endfor %}
   </section>
+
+  <div class="week-grid">
+    <section aria-labelledby="week-title">
+      <h2 id="week-title">This week</h2>
+      <div id="this-week"></div>
+      {% if g.user.role == "student" %}
+      <form id="update-form" class="update-form" hidden>
+        <label class="field">What did you do? <textarea name="done" rows="4" required maxlength="5000"></textarea></label>
+        <label class="field">What’s next? (optional) <textarea name="next" rows="2" maxlength="5000"></textarea></label>
+        <label class="field">Is anything blocking you? (optional) <textarea name="blockers" rows="2" maxlength="5000"></textarea></label>
+        <p class="form-error" id="update-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn" id="cancel-update" hidden>Cancel</button>
+          <button type="submit" class="btn btn-primary">Send update</button>
+        </div>
+      </form>
+      {% endif %}
+    </section>
+    <section aria-labelledby="forecast-title">
+      <h2 id="forecast-title">Forecast</h2>
+      <div id="forecast"></div>
+    </section>
+  </div>
 
   <section class="log" aria-labelledby="log-title">
     <h2 id="log-title">Weekly log</h2>

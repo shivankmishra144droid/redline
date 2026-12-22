@@ -13,7 +13,6 @@ from datetime import datetime, time, timedelta
 
 import db
 
-PASSWORD = "demo1234"
 WEEKS = 16
 PLAN = [("Project proposal", 1), ("Literature review", 2), ("Dataset ready", 3), ("Baseline working", 3),
         (None, 5), ("Evaluation", 3), ("Final report", 3)]   # None: the project's own main piece
@@ -82,9 +81,9 @@ def main(path=None):
 
     with closing(db.connect(path)) as conn:
         db.init_db(conn)
-        prof = db.add_user(conn, "Dr. Meera Krishnan", "prof@demo.test", PASSWORD, "prof")
+        prof = db.add_user(conn, "Dr. Meera Krishnan", "prof@demo.test", "prof")
         for name, title, goal, main_piece, age, approved, current, missed, this_week in STUDENTS:
-            student = db.add_user(conn, name, f"{name.split()[0].lower()}@demo.test", PASSWORD, "student")
+            student = db.add_user(conn, name, f"{name.split()[0].lower()}@demo.test", "student")
             start = monday - timedelta(weeks=age)
             end = start + timedelta(weeks=WEEKS, days=-1)
             project = db.add_project(conn, title, goal, start.isoformat(), end.isoformat(), student, prof, ts(start, 7))
