@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Log in, Redline{% endblock %}
+
+{% block main %}
+<section class="panel login">
+  <h1>Log in</h1>
+  <p class="panel-note">Weekly updates and reviews for semester projects.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">
+    <label class="field">Email <input name="email" type="email" autocomplete="username" required value="{{ request.form.email }}"></label>
+    <label class="field">Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+  {% if demo %}
+  <div class="demo">
+    <h2>Just looking?</h2>
+    <p class="panel-note">Use a demo account. Everyone in it is made up.</p>
+    <div class="demo-buttons">
+      {% for role, email in demo.items() %}
+      <form method="post">
+        <input type="hidden" name="email" value="{{ email }}"><input type="hidden" name="password" value="demo1234">
+        <button class="btn" type="submit">Enter as a {{ role }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

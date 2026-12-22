@@ -1,27 +1,64 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="redline" data-mode="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Sprint Tracker{% endblock %}</title>
+<title>{% block title %}Redline{% endblock %}</title>
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono&family=Newsreader:opsz,wght@6..72,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..115,400..700&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header class="site">
-  <a class="wordmark" href="/">Sprint Tracker</a>
-  <nav>
-    <a href="/" {% if active == "board" %}aria-current="page"{% endif %}>Board</a>
-    <a href="/reports" {% if active == "reports" %}aria-current="page"{% endif %}>Reports</a>
+  <a class="wordmark" href="/">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g class="bar"><rect x="1" y="6" width="4" height="14" rx="1"/><rect x="6.3" y="9.5" width="4" height="10.5" rx="1"/><rect x="11.6" y="13" width="4" height="7" rx="1"/><rect x="17" y="16.5" width="4" height="3.5" rx="1"/></g><path class="line" d="M1.5 1.5 20.5 12"/></svg>
+    <span>Redline</span>
+  </a>
+  {% if g.user %}
+  <nav aria-label="Pages">
+    <a href="/" {% if active == "home" %}aria-current="page"{% endif %}>{{ "Students" if g.user.role == "prof" else "My project" }}</a>
+    {% if g.user.role == "prof" %}<a href="/reports" {% if active == "reports" %}aria-current="page"{% endif %}>Reports</a>{% endif %}
   </nav>
+  {% endif %}
+  <button class="btn theme-button" type="button" popovertarget="theme-menu">
+    <span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="theme-word">Theme</span>
+  </button>
+  {% if g.user %}
+  <form class="account" method="post" action="/logout">
+    <span class="account-name">{{ g.user.name }}</span>
+    <button class="btn" type="submit">Log out</button>
+  </form>
+  {% endif %}
 </header>
+
+<div class="theme-menu" id="theme-menu" popover>
+  <fieldset>
+    <legend>Colours</legend>
+    <div class="swatches">
+      {% for p in ["redline", "ink", "cobalt", "pine"] %}
+      <label class="swatch" data-palette="{{ p }}">
+        <input type="radio" name="palette" value="{{ p }}">{{ p | capitalize }}
+        <span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Appearance</legend>
+    <div class="modes">
+      {% for value, label in [("auto", "System"), ("light", "Light"), ("dark", "Dark")] %}
+      <label><input type="radio" name="mode" value="{{ value }}">{{ label }}</label>
+      {% endfor %}
+    </div>
+  </fieldset>
+</div>
+
 <main>
 {% block main %}{% endblock %}
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="{{ url_for('static', filename='charts.js') }}"></script>
+<script src="{{ url_for('static', filename='shared.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

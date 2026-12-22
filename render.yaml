@@ -1,6 +1,7 @@
 # Render Blueprint: free web service running the real Flask + SQLite app.
-# The filesystem on the free plan is ephemeral, so the demo reseeds on every
-# start: dates stay relative to today and any edits reset after a restart.
+# The filesystem on the free plan is ephemeral, so this is a demo: it reseeds on every
+# start, dates stay relative to today and any edits reset after a restart.
+# For real use, drop seed.py from startCommand and keep REDLINE_DB on a persistent disk.
 services:
   - type: web
     name: sprint-tracker
@@ -9,8 +10,10 @@ services:
     buildCommand: pip install -r requirements.txt
     # One worker (gunicorn's default) so SQLite never sees concurrent writers.
     startCommand: python seed.py && gunicorn app:app --bind 0.0.0.0:$PORT
-    healthCheckPath: /api/sprints
+    healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
+      - key: SECRET_KEY
+        generateValue: true

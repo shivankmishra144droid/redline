@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% set active = "home" %}
+
+{% block main %}
+{% if projects %}
+<section class="page-head"><h1>Your projects</h1></section>
+<ul class="rows">
+  {% for p in projects %}
+  <li><a class="row" href="/projects/{{ p.id }}">
+    <span class="row-who"><strong>{{ p.title }}</strong></span>
+    <span class="row-why"><time datetime="{{ p.start_date }}">{{ p.start_date }}</time> to <time datetime="{{ p.end_date }}">{{ p.end_date }}</time></span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<section class="panel"><div class="panel-copy">
+  <h1>Nothing here yet</h1>
+  <p class="verdict">Your prof hasn’t set up your project yet.</p>
+</div></section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script>showDates();</script>{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% set active = "home" %}
+{% block title %}{{ project.title }}, Redline{% endblock %}
+
+{% set columns = [
+  ("todo", "To do", "To do", '<circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.75"/>'),
+  ("in_progress", "In progress", "Doing", '<circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor"/>'),
+  ("submitted", "Submitted", "Sent", '<circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M8 11.5v-7M5 7.25l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'),
+  ("changes_requested", "Changes requested", "Changes", '<circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M8 4.5v4M8 11.3v.1" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>'),
+  ("approved", "Approved", "Approved", '<circle cx="8" cy="8" r="7.6" fill="currentColor"/><path d="m4.8 8.2 2.2 2.2 4.2-4.6" fill="none" stroke="var(--bg)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'),
+] %}
+
+{% block main %}
+<section class="panel" id="loading" aria-live="polite" hidden>
+  <div class="panel-copy">
+    <h1 id="loading-title">Loading the project…</h1>
+    <p class="verdict" id="loading-text"></p>
+    <button class="btn" type="button" id="retry" hidden>Try again</button>
+  </div>
+</section>
+
+<div id="project" data-id="{{ project.id }}" data-role="{{ g.user.role }}" hidden>
+  <section class="panel project-panel" aria-label="Project progress">
+    <div class="panel-grid">
+      <div class="panel-copy">
+        <p class="panel-note">{{ project.student }}, supervised by {{ project.prof }}</p>
+        <h1>{{ project.title }}</h1>
+        <p class="verdict" id="verdict"></p>
+        <p class="panel-note">{{ project.goal or "" }}</p>
+      </div>
+      <button class="btn chart-toggle" type="button" id="chart-toggle" aria-expanded="false" aria-controls="panel-chart">Show burndown</button>
+      <div class="panel-chart" id="panel-chart">
+        <p class="readout" id="readout" aria-hidden="true"></p>
+        <div class="columns" id="burndown" role="img" aria-label="Burndown chart: weight left at the end of each week, against an ideal line. A table with the same numbers follows."></div>
+      </div>
+    </div>
+    <div class="sr">
+      <table>
+        <thead><tr><th>Week</th><th>Weight left</th><th>Ideal</th><th>Total weight</th></tr></thead>
+        <tbody id="burndown-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="week-grid">
+    <section aria-labelledby="week-title">
+      <h2 id="week-title">This week</h2>
+      <div id="this-week"></div>
+      {% if g.user.role == "student" %}
+      <form id="update-form" class="update-form" hidden>
+        <label class="field">What did you do? <textarea name="done" rows="4" required maxlength="5000"></textarea></label>
+        <label class="field">What’s next? (optional) <textarea name="next" rows="2" maxlength="5000"></textarea></label>
+        <label class="field">Is anything blocking you? (optional) <textarea name="blockers" rows="2" maxlength="5000"></textarea></label>
+        <p class="form-error" id="update-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn" id="cancel-update" hidden>Cancel</button>
+          <button type="submit" class="btn btn-primary">Send update</button>
+        </div>
+      </form>
+      {% endif %}
+    </section>
+    <section aria-labelledby="forecast-title">
+      <h2 id="forecast-title">Forecast</h2>
+      <div id="forecast"></div>
+    </section>
+  </div>
+
+  <div class="column-tabs" id="column-tabs" role="group" aria-label="Column to show">
+    {% for status, name, short, icon in columns %}<button type="button" data-show="{{ status }}" aria-label="{{ name }}"><span>{{ short }}</span><b></b></button>{% endfor %}
+  </div>
+
+  <section class="board" id="board" aria-label="Deliverables">
+    {% for status, name, short, icon in columns %}
+    <div class="column" data-status="{{ status }}">
+      <div class="column-head">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{{ icon | safe }}</svg>
+        <h2>{{ name }}</h2><span class="count"></span>
+      </div>
+      {% if status == "todo" %}
+      <form id="deliverable-form" class="add-deliverable" autocomplete="off">
+        <div class="title-row">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+          <input name="title" placeholder="Add a deliverable" required maxlength="200" aria-label="Deliverable title">
+        </div>
+        <div class="more">
+          <label>Weight <input name="weight" type="number" min="1" max="100" value="3" required></label>
+          <button type="submit" class="btn btn-primary">Add</button>
+        </div>
+      </form>
+      {% endif %}
+      <div class="cards"></div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="log" aria-labelledby="log-title">
+    <h2 id="log-title">Weekly log</h2>
+    <ol id="log"></ol>
+  </section>
+</div>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <h2 id="detail-title"></h2>
+  <div id="detail"></div>
+  <form class="comment-form" id="detail-comment">
+    <label class="field">Add a comment <textarea name="body" rows="2" required maxlength="5000"></textarea></label>
+    <button type="submit" class="btn">Comment</button>
+  </form>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-quiet" id="delete-deliverable">Delete</button>
+    <button type="button" class="btn btn-primary" data-close>Close</button>
+  </div>
+</dialog>
+
+<dialog id="submit-dialog" aria-labelledby="submit-title">
+  <form id="submit-form">
+    <h2 id="submit-title">Submit for review</h2>
+    <label class="field">Link to your report <input name="report_url" type="url" required placeholder="https://"></label>
+    <p class="hint">Check that your prof has permission to open it.</p>
+    <p class="form-error" id="submit-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Submit</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog" class="confirm" aria-labelledby="delete-title">
+  <h2 id="delete-title">Delete this deliverable?</h2>
+  <p><span id="delete-name"></span>, its history and its comments will be removed. This can’t be undone.</p>
+  <div class="dialog-actions">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="confirm-delete">Delete</button>
+  </div>
+</dialog>
+
+<p id="status" class="status sr" role="status"></p>
+<p id="error" class="error" role="alert" hidden></p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='project.js') }}"></script>
+{% endblock %}

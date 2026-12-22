@@ -1,120 +1,150 @@
-"""Seed the database with three finished sprints and one in progress.
+"""Fill the database with one prof and twelve students' projects.
 
-Dates are relative to today, so the board, burndown and "stuck" report always
-look live. Deterministic (fixed RNG seed).
+Dates are relative to today, so every group on the prof's home page always has someone
+in it. Everyone here is made up. Deterministic (fixed RNG seed).
 
-    python seed.py            # wipe sprints.db and reseed
-    SPRINT_DB=demo.db python seed.py
+    python seed.py            # wipe redline.db and reseed
+    REDLINE_DB=demo.db python seed.py
 """
 import os
 import random
 from contextlib import closing
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 import db
 
-TEAM = ["Asha", "Ben", "Chen", "Dana", "Eli"]
-SPRINT_DAYS = 14
+PASSWORD = "demo1234"
+WEEKS = 16
+PLAN = [("Project proposal", 1), ("Literature review", 2), ("Dataset ready", 3), ("Baseline working", 3),
+        (None, 5), ("Evaluation", 3), ("Final report", 3)]   # None: the project's own main piece
 
-PAST_SPRINTS = [
-    ("Sprint 1 · Checkout MVP", "Customers can pay for a cart end to end", [
-        ("Cart page layout", 3), ("Cart API: add/remove items", 5), ("Price calculation service", 5),
-        ("Stripe test-mode integration", 8), ("Order confirmation email", 3), ("Order table migration", 2),
-        ("Empty-cart state", 1), ("Checkout form validation", 3), ("Smoke tests for checkout", 3),
-    ]),
-    ("Sprint 2 · Accounts", "Returning customers can log in and see orders", [
-        ("Sign-up form", 3), ("Password reset flow", 5), ("Order history page", 5), ("Session handling", 3),
-        ("Address book", 5), ("Rate-limit login endpoint", 2), ("Account settings page", 3),
-        ("Fix: cart lost on login", 2), ("Accessibility pass on forms", 3),
-    ]),
-    ("Sprint 3 · Search & discovery", "Shoppers can find products in two clicks", [
-        ("Search API with SQLite FTS", 8), ("Search results page", 5), ("Category filters", 5),
-        ("Sort by price/popularity", 3), ("Search analytics events", 3), ("Typo tolerance spike", 2),
-        ("Product card redesign", 3), ("Pagination", 2), ("Fix: filters reset on back", 2), ("Load test search", 3),
-    ]),
+# name, project, goal, main piece, weeks since start, deliverables approved,
+# state of the next one (status, days in it), weeks missed just before this one,
+# this week's update: None, "read", "unread" or the text of a blocker
+STUDENTS = [
+    ("Asha Rao", "Campus bus arrival predictor", "Tell students when the next shuttle really arrives",
+     "Live prediction service", 8, 4, ("in_progress", 6), 0, "unread"),
+    ("Ben Thomas", "Leaf disease detection", "Spot crop disease from a phone photo",
+     "Mobile-sized model", 8, 3, ("submitted", 4), 0, "read"),
+    ("Chitra Menon", "Kannada handwriting recognition", "Turn handwritten notes into searchable text",
+     "Word-level recogniser", 8, 3, ("in_progress", 9), 0,
+     "The GPU server has been down since Monday, so I can't train the larger model."),
+    ("Dev Malhotra", "Pothole mapping from phone sensors", "Map bad roads using phones that are already in cars",
+     "Detection pipeline", 8, 2, ("changes_requested", 17), 3, None),
+    ("Esha Kulkarni", "Lecture notes search", "Find the right slide by describing it",
+     "Semantic search index", 8, 4, ("submitted", 1), 0, "unread"),
+    ("Farhan Ali", "Indoor air quality monitor", "Warn before a classroom gets stuffy",
+     "Sensor network", 8, 3, ("in_progress", 5), 0, None),
+    ("Gauri Joshi", "Library seat finder", "Show free seats without using cameras",
+     "Occupancy model", 8, 4, ("in_progress", 3), 0, "read"),
+    ("Harish Nair", "Hostel energy forecasting", "Predict tomorrow's electricity use",
+     "Forecasting model", 8, 5, ("in_progress", 4), 0, "unread"),
+    ("Ishita Sen", "Sign language alphabet tutor", "Practise fingerspelling with instant feedback",
+     "Feedback interface", 18, 5, ("in_progress", 21), 5, None),
+    ("Jatin Verma", "Music genre classifier", "Compare hand-made features with learned ones",
+     "CNN on spectrograms", 12, 7, None, 0, None),
+    ("Kavya Iyer", "Soil moisture network", "Water fields only when they need it",
+     "Low-power radio link", 3, 1, ("in_progress", 6), 0, "read"),
+    ("Manav Gill", "Exam timetable generator", "Build a timetable with no clashes",
+     "Constraint solver", 8, 2, ("in_progress", 12), 1, None),
 ]
 
-# (title, points, assignee, final status, day moved to doing, day moved to done)
-# Days are offsets from the sprint start; None means it never got there.
-CURRENT_SPRINT = ("Sprint 4 · Build the sprint tracker", "Ship v0.1 of this tool and use it to run the sprint", [
-    ("Write README with user stories", 1, "Asha", "done", 0, 0),
-    ("Schema: sprints, tasks, status_history", 3, "Ben", "done", 0, 1),
-    ("CRUD endpoints for sprints and tasks", 5, "Ben", "done", 1, 3),
-    ("Board page with three columns", 5, "Chen", "done", 2, 4),
-    ("Burndown chart from status history", 5, "Dana", "doing", 2, None),
-    ("Reports page with SQL queries", 5, "Asha", "doing", 3, None),
-    ("Drag and drop between columns", 2, "Chen", "doing", 6, None),
-    ("Seed script with realistic data", 3, "Eli", "todo", None, None),
-    ("Tag v0.1 and write retro", 1, "Asha", "todo", None, None),
-    ("Dark mode", 2, "Chen", "todo", None, None),
-])
-SCOPE_CREEP = ("Add task history endpoint", 2, "Dana", "done", 4, 5, 4)  # + day added
-
-
-def ts(day, hour, minute=0):
-    return datetime.combine(day, time(hour, minute)).strftime(db.TS_FORMAT)
-
-
-def add_sprint(conn, name, goal, start):
-    end = start + timedelta(days=SPRINT_DAYS - 1)
-    cur = conn.execute(
-        "INSERT INTO sprints (name, goal, start_date, end_date) VALUES (?, ?, ?, ?)",
-        (name, goal, start.isoformat(), end.isoformat()),
-    )
-    return cur.lastrowid
-
-
-def seed_past_sprint(conn, rng, name, goal, tasks, start):
-    sprint_id = add_sprint(conn, name, goal, start)
-    planned = ts(start, 9, 30)
-    for title, points in tasks:
-        task_id = db.add_task(conn, sprint_id, title, points, rng.choice(TEAM), at=planned)
-        began = rng.randint(0, 9)
-        db.move_task(conn, task_id, "doing", at=ts(start + timedelta(days=began), rng.randint(9, 16)))
-        if rng.random() < 0.15:
-            # Didn't make it: returned to the backlog on the last day.
-            db.move_task(conn, task_id, "todo", at=ts(start + timedelta(days=SPRINT_DAYS - 1), 17))
-            continue
-        finished = min(began + rng.randint(1, 4), SPRINT_DAYS - 1)
-        db.move_task(conn, task_id, "done", at=ts(start + timedelta(days=finished), rng.randint(10, 18)))
-    return sprint_id
-
-
-def seed_current_sprint(conn, start, today):
-    name, goal, tasks = CURRENT_SPRINT
-    sprint_id = add_sprint(conn, name, goal, start)
-    planned = ts(start, 9, 30)
-    for title, points, who, _status, doing_day, done_day in tasks:
-        task_id = db.add_task(conn, sprint_id, title, points, who, at=planned)
-        if doing_day is not None:
-            db.move_task(conn, task_id, "doing", at=ts(start + timedelta(days=doing_day), 11))
-        if done_day is not None:
-            db.move_task(conn, task_id, "done", at=ts(start + timedelta(days=done_day), 16))
-    title, points, who, _status, doing_day, done_day, added_day = SCOPE_CREEP
-    task_id = db.add_task(conn, sprint_id, title, points, who, at=ts(start + timedelta(days=added_day), 10))
-    db.move_task(conn, task_id, "doing", at=ts(start + timedelta(days=doing_day), 10, 30))
-    db.move_task(conn, task_id, "done", at=ts(start + timedelta(days=done_day), 15))
-    assert start + timedelta(days=6) < today, "current sprint events must be in the past"
-    return sprint_id
+LOG = [
+    ("Read four papers and wrote a one-page summary of each.", "Compare their evaluation methods."),
+    ("Collected the first batch of data and wrote a script to clean it.", "Label a small sample by hand."),
+    ("Labelled 300 samples. About 5% were unusable, so I dropped them.", "Split into training and test sets."),
+    ("Got a simple baseline running end to end.", "Find out where it makes most of its mistakes."),
+    ("Looked at the errors. Most come from one group of noisy inputs.", "Try filtering before training."),
+    ("Filtering helped a little. Repeated each run five times to be sure.", "Start on the main piece."),
+    ("Built the first version of the main piece. It works on the easy cases.", "Handle missing data."),
+    ("Fixed the missing data problem and added tests for it.", "Measure speed as well as accuracy."),
+    ("Rewrote the slow part. It is now about three times faster.", "Draft the method section."),
+    ("Drafted the method section and made the first figures.", "Get feedback on the figures."),
+    ("Reran everything on the full dataset. Results match the smaller test.", "Write up the results."),
+    ("Showed it to three classmates and noted what confused them.", "Fix the two biggest problems."),
+]
+REVIEWS = ["Good start. Say why you chose this method over the others.",
+           "The results need error bars. Please add them and resubmit.",
+           "Clear and well organised. Approved."]
 
 
 def main(path=None):
-    path = path or os.environ.get("SPRINT_DB", db.DEFAULT_DB)
+    path = path or os.environ.get("REDLINE_DB", db.DEFAULT_DB)
     if os.path.exists(path):
         os.remove(path)
     rng = random.Random(42)
-    today = datetime.now(timezone.utc).date()
-    current_start = today - timedelta(days=7)
+    today, now = db.today(), db.now_ts()
+    monday = db.week_start(today)
+
+    def ts(day, hour):
+        # Nothing in the demo may happen in the future.
+        return min(datetime.combine(day, time(hour, rng.randint(0, 59))).strftime(db.TS_FORMAT), now)
+
     with closing(db.connect(path)) as conn:
         db.init_db(conn)
-        for i, (name, goal, tasks) in enumerate(PAST_SPRINTS):
-            start = current_start - timedelta(days=SPRINT_DAYS * (len(PAST_SPRINTS) - i))
-            seed_past_sprint(conn, rng, name, goal, tasks, start)
-        seed_current_sprint(conn, current_start, today)
+        prof = db.add_user(conn, "Dr. Meera Krishnan", "prof@demo.test", PASSWORD, "prof")
+        for name, title, goal, main_piece, age, approved, current, missed, this_week in STUDENTS:
+            student = db.add_user(conn, name, f"{name.split()[0].lower()}@demo.test", PASSWORD, "student")
+            start = monday - timedelta(weeks=age)
+            end = start + timedelta(weeks=WEEKS, days=-1)
+            project = db.add_project(conn, title, goal, start.isoformat(), end.isoformat(), student, prof, ts(start, 7))
+            url = f"https://example.com/{name.split()[0].lower()}/report"
+
+            def comment(column, owner, author, body, at):
+                conn.execute(f"INSERT INTO comments ({column}, author_id, body, created_at) VALUES (?, ?, ?, ?)",
+                             (owner, author, body, at))
+
+            # Approved deliverables are spread over the weeks up to the current one.
+            busy = age * 7 - (current[1] + 8 if current else 10)
+            reached = 0
+            for i, (piece, weight) in enumerate(PLAN):
+                item = db.add_deliverable(conn, project, piece or main_piece, weight, ts(start, 8))
+                move = lambda status, role, day, link=None: db.move_deliverable(
+                    conn, item, status, role, link, ts(day, rng.randint(9, 17)))
+                if i < approved:
+                    done = max(reached + 3, round(busy * (i + 1) / approved) + rng.randint(-2, 2))
+                    span = done - reached
+                    move("in_progress", "student", start + timedelta(days=reached))
+                    if span >= 7 and rng.random() < 0.5:
+                        move("submitted", "student", start + timedelta(days=done - 6), url)
+                        day = start + timedelta(days=done - 4)
+                        move("changes_requested", "prof", day)
+                        comment("deliverable_id", item, prof, REVIEWS[rng.randint(0, 1)], ts(day, 18))
+                        move("submitted", "student", start + timedelta(days=done - 2), url)
+                    else:
+                        move("submitted", "student", start + timedelta(days=done - rng.randint(1, min(span - 1, 5))), url)
+                    move("approved", "prof", start + timedelta(days=done))
+                    if rng.random() < 0.4:
+                        comment("deliverable_id", item, prof, REVIEWS[2], ts(start + timedelta(days=done), 18))
+                    reached = done
+                elif i == approved and current:
+                    status, days = current
+                    since = today - timedelta(days=days)
+                    path_to = {"in_progress": ["in_progress"], "submitted": ["in_progress", "submitted"],
+                               "changes_requested": ["in_progress", "submitted", "changes_requested"]}[status]
+                    for back, step in zip(range(len(path_to) - 1, -1, -1), path_to):
+                        move(step, "prof" if step == "changes_requested" else "student",
+                             since - timedelta(days=3 * back), url if step == "submitted" else None)
+                    if status == "changes_requested":
+                        comment("deliverable_id", item, prof, REVIEWS[1], ts(since, 18))
+
+            weeks = min(age, WEEKS)
+            for w in range(weeks - missed):
+                week = start + timedelta(weeks=w)
+                sent = week + timedelta(days=rng.randint(3, 5))
+                done, next_ = LOG[w % len(LOG)]
+                update = db.save_update(conn, project, week.isoformat(), done, next_, at=ts(sent, 17))
+                conn.execute("UPDATE weekly_updates SET read_at = ? WHERE id = ?", (ts(sent, 21), update))
+                if rng.random() < 0.25:
+                    comment("update_id", update, prof, "Nice progress. Bring the numbers to our next meeting.", ts(sent, 21))
+            if this_week:
+                done, next_ = LOG[weeks % len(LOG)]
+                blocker = this_week if this_week not in ("read", "unread") else None
+                update = db.save_update(conn, project, monday.isoformat(), done, next_, blocker, ts(monday, 8))
+                if this_week == "read":
+                    conn.execute("UPDATE weekly_updates SET read_at = ? WHERE id = ?", (now, update))
         conn.commit()
-        sprints, tasks, history = (conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                                   for t in ("sprints", "tasks", "status_history"))
-    print(f"Seeded {path}: {sprints} sprints, {tasks} tasks, {history} status changes")
+    print(f"Seeded {path}: 1 prof, {len(STUDENTS)} students")
 
 
 if __name__ == "__main__":

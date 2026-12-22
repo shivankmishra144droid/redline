@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ error.name }}, Redline{% endblock %}
+
+{% block main %}
+<section class="panel"><div class="panel-copy">
+  <h1>{{ {403: "You can’t open this page", 404: "Page not found"}.get(error.code, "Something went wrong") }}</h1>
+  <p class="verdict">{{ {403: "It’s only for profs.", 404: "It may have been deleted, or it isn’t yours to see."}.get(error.code, "Please try again.") }}</p>
+  <a class="btn" href="/">Go to the home page</a>
+</div></section>
+{% endblock %}

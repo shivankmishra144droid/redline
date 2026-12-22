@@ -1,99 +1,65 @@
 {% extends "base.html" %}
 {% set active = "reports" %}
-{% block title %}Reports · Sprint Tracker{% endblock %}
+{% block title %}Reports, Redline{% endblock %}
+
+{# What each report shows: its title, the columns worth reading, and the one drawn as a bar.
+   The query under it returns more than this. #}
+{% set views = {
+  "progress": {
+    "title": "Progress by student", "columns": {"student": "Student", "percent": "Approved"}, "meter": "percent", "unit": "%",
+    "note": "Share of each project’s weight that is approved.",
+    "empty": "No projects yet."},
+  "feedback": {
+    "title": "Days waiting for your feedback", "columns": {"student": "Student", "avg_days": "Average days"}, "meter": "avg_days",
+    "note": "Average time from submitting work to getting an answer.",
+    "empty": "Nothing reviewed yet."},
+  "usual": {
+    "title": "Usual time in each step", "columns": {"status": "Step", "p50_days": "Half take under", "p85_days": "85% take under"}, "unit": " days", "head": true,
+    "note": "Work that stays longer than the 85% mark is flagged on the board.",
+    "empty": "No finished steps yet."},
+} %}
 
 {% block main %}
 <section class="page-head">
-  <div class="eyebrow">{{ reports | length }} queries, run live against SQLite</div>
   <h1>Reports</h1>
-  <p class="lede">Each report below is a single SQL query. Open “SQL” under any table to see exactly what ran.</p>
 </section>
 
-{% for r in reports %}
-<section class="report" id="{{ r.key }}">
-  <div>
-    <div class="report-index">{{ "%02d" | format(loop.index) }}</div>
-    <h2>{{ r.title }}</h2>
-    <p class="report-desc">{{ r.description }}</p>
-  </div>
-
-  <div class="report-body">
-    {% if r.key == "velocity" and r.rows %}
-    <div class="legend" aria-hidden="true">
-      <span><i class="block"></i>Finished sprint</span>
-      <span><i class="block light"></i>In progress</span>
-    </div>
-    <div class="chart-wrap"><canvas id="velocity-chart" role="img" aria-label="Points completed per sprint"></canvas></div>
-    {% endif %}
-
+<div class="reports">
+  {% for r in reports %}
+  {% set view = views[r.key] %}
+  <section class="report" id="{{ r.key }}">
+    <h2>{{ view.title }}</h2>
+    <p class="report-note">{{ view.note }}</p>
     {% if r.rows %}
+    {% set top = 100 if view.unit == "%" else ((r.rows | map(attribute=view.meter) | list) + [0.1]) | max if view.meter else 1 %}
     <div class="table-scroll">
       <table>
-        <thead><tr>{% for c in r.columns %}<th class="{{ 'num' if r.rows[0][c] is number }}">{{ c | replace('_', ' ') | capitalize }}</th>{% endfor %}</tr></thead>
+        <thead {% if not view.head %}class="sr"{% endif %}><tr>{% for label in view.columns.values() %}<th scope="col" class="{{ 'num' if not loop.first }}">{{ label }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for row in r.rows %}
-          <tr>{% for c in r.columns %}<td class="{{ 'num' if row[c] is number }}">{{ row[c] if row[c] is not none else "—" }}</td>{% endfor %}</tr>
+          {% set i = loop.index0 %}
+          <tr>
+            {% for c in view.columns %}
+            {% if c == view.meter %}<td class="meter-cell" aria-hidden="true"><div class="meter"><i style="--i:{{ i }};width:{{ ((row[c] or 0) / top * 100) | round(1) }}%"></i></div></td>{% endif %}
+            <td class="{{ 'strong' if loop.first else 'num' }}">
+              {%- if row[c] is none %}–
+              {%- elif c == "status" %}{{ row[c] | replace("_", " ") | capitalize }}
+              {%- elif c == "percent" %}{{ row[c] | int }}%
+              {%- elif loop.first %}{{ row[c] }}
+              {%- else %}{{ row[c] }}{{ view.unit }}{% endif -%}
+            </td>
+            {% endfor %}
+          </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% else %}
-    <p class="empty">No rows. Nothing matches right now.</p>
-    {% endif %}
-
-    <details class="sql">
+    {% else %}<p class="empty">{{ view.empty }}</p>{% endif %}
+    <details>
       <summary>SQL</summary>
-      <pre><code>{{ r.sql }}</code></pre>
+      <pre tabindex="0" aria-label="SQL for this report"><code>{{ r.sql }}</code></pre>
     </details>
-  </div>
-</section>
-{% endfor %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-const velocity = {{ (reports | selectattr("key", "equalto", "velocity") | first).rows | tojson }};
-const canvas = document.getElementById("velocity-chart");
-if (canvas && velocity.length) {
-  document.fonts.ready.then(() => {
-    const css = chartTheme();
-    const today = new Date().toISOString().slice(0, 10);
-    // A sprint that hasn't ended yet isn't a velocity data point: show it lighter and say so.
-    const inProgress = velocity.map((r) => r.end_date >= today);
-    const shortName = (name) => name.split(" · ")[0];
-    new Chart(canvas, {
-      type: "bar",
-      data: {
-        labels: velocity.map((r, i) => inProgress[i] ? [shortName(r.sprint), "in progress"] : shortName(r.sprint)),
-        datasets: [{
-          label: "Points completed",
-          data: velocity.map((r) => r.completed),
-          backgroundColor: inProgress.map((p) => (p ? css.seriesMuted : css.series1)),
-          borderRadius: { topLeft: 2, topRight: 2 },
-          borderSkipped: "bottom",
-          maxBarThickness: 48,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            ...baseTooltip(css),
-            callbacks: {
-              title: (items) => velocity[items[0].dataIndex].sprint,
-              label: (ctx) => {
-                const r = velocity[ctx.dataIndex];
-                return `${r.completed} of ${r.committed} pts completed${inProgress[ctx.dataIndex] ? " so far" : ""}`;
-              },
-            },
-          },
-        },
-        scales: baseScales(css, "Story points"),
-      },
-    });
-  });
-}
-</script>
+  </section>
+  {% endfor %}
+</div>
 {% endblock %}
